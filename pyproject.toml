@@ -1,0 +1,21 @@
+[project]
+name = "lecture-tutor"
+version = "0.1.0"
+description = "AI tutor grounded in a course's own lecture material"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    # content pipeline build (tutor/content/build.py); search itself needs only the stdlib
+    "pypdf>=5",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
