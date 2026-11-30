@@ -1,152 +1,151 @@
 # lecture-tutor
 
-An MVP AI tutor grounded in **one lecture at a time**. A student chats with it, asks for quizzes and flashcards, and
-it remembers how that student learns. Swap the lecture and the student keeps their profile; swap the student and the
-lecture stays the same.
+An AI tutor for courses, grounded in the course's own material. A student picks a course, chats with it, asks for
+quizzes and flashcards, and every answer links back to the exact spot in the lecture ("jump to 4:32", "notes p.3").
+It remembers each student's preferences across sessions. It runs standalone first and moves inside Canvas later.
 
 Research project in Prof. Ashish Aggarwal's Computational Reasoning Group (University of Florida).
-Team: Alex Freedman, Luana Kunzler Maldaner, Alfred Navarro. Advising: Matheus Kunzler Maldaner.
+Team: Alex Freedman, Luana Kunzler Maldaner, Alfred Navarro. Mentor: Matheus Kunzler Maldaner.
 
-> **Status: planning.** The work is split into three parts that can be built **independently**. Each part only
-> talks to the others through the interfaces in [Contracts](#contracts), so nobody has to wait on anybody.
+> **Status: planning.** Three parts, built **independently** by three people. The parts only meet at the two
+> [contracts](#contracts), which we agree on day one so nobody blocks anybody.
 
 ---
 
-## The two test lectures
+## The two test courses
 
-We build against two very different lectures on purpose. If the tutor works on both without code changes, the
-"swap the lecture" design works.
+Two very different subjects on purpose: if the tutor works on both without code changes, the design is general.
 
-| `lecture_id` | Lecture | Source material |
+| `course_id` / `lesson_id` | Lecture | Material |
 |---|---|---|
-| `mit-6006-s20-l01` | MIT 6.006 Introduction to Algorithms (Spring 2020), Lecture 1: Algorithms and Computation | [lecture page](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-1-algorithms-and-computation/): video, transcript, lecture notes |
-| `mit-7016-f18-l01` | MIT 7.016 Introductory Biology (Fall 2018), Lecture 1: Welcome; Introduction and Course Organization | [lecture page](https://ocw.mit.edu/courses/7-016-introductory-biology-fall-2018/resources/lecture-1-welcome-introduction-and-course-organization/): video ([mp4](https://archive.org/download/MIT7.016F18/MIT7_016F18_lec01_300k.mp4)), [transcript PDF](https://ocw.mit.edu/courses/7-016-introductory-biology-fall-2018/de25a64aa6719616a9435a93f9547c6e_KlVHqq38KJU.pdf); no slides |
+| `mit-6006-s20` / `lec01` | MIT 6.006 Introduction to Algorithms (Spring 2020), Lecture 1: Algorithms and Computation | [lecture page](https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-1-algorithms-and-computation/): video, transcript, lecture notes |
+| `mit-913-s19` / `lec02` | MIT 9.13 The Human Brain (Spring 2019), Lecture 2: Neuroanatomy (Prof. Nancy Kanwisher) | [lecture page](https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/resources/lecture-2-neuroanatomy/): [video mp4](https://archive.org/download/MIT9.13S19/MIT9_13S19_lec02_300k.mp4), [transcript PDF](https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/2e0ce075c0db01906a42a477ea5c85a9_bAkuNXtgrLA.pdf); check the course's [lecture notes page](https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/pages/lecture-notes/) for slides |
 
-Both are MIT OpenCourseWare, licensed **CC BY-NC-SA 4.0**: fine for non-commercial research, keep the attribution,
-and don't commit the videos (too big). Transcripts and notes go in `data/lectures/<lecture_id>/`.
-
-Note: the 7.016 lecture has **no slides**, only video + transcript. Part 1 has to handle a lecture with and without
-slides/notes.
+Both are MIT OpenCourseWare, **CC BY-NC-SA 4.0**: fine for non-commercial research, keep the attribution. Don't
+commit videos (too big, `*.mp4` is git-ignored); links and transcripts live in `data/courses/<course_id>/<lesson_id>/`.
 
 ---
 
 ## How it fits together
 
 ```
-                 PART 1: Lecture                         PART 3: Student memory
-   transcript ─▶ ingest ─▶ LECTURE STORE                 STUDENT STORE
-   notes/slides           chunks + concepts               profile (per student)
-                          (per lecture)                   progress (per student × lecture)
-                                │                                 ▲   │
-                                │ search / concepts               │   │ recall / progress
-                                ▼                                 │   ▼
-                         ┌──────────────────────────────────────────────┐
-              student ◀─▶│ PART 2: Tutor agent                           │
-                         │ chat loop + tools (answer, quiz, flashcards)  │
-                         └──────────────────────────────────────────────┘
-```
+  MENTEE A: content pipeline        MENTEE B: agent backend               MENTEE C: Canvas page
+  (data in)                         (the brain)                           (the face)
 
-Each chat session is **locked to one `student_id` and one `lecture_id`** when it starts (the "lease" idea from the
-reference repo). Tools can only touch that student's memory and that lecture's content.
+  PDFs, transcripts,                ┌──────────────────────────┐          ┌────────────────────┐
+  slide frames                      │ system prompt            │  chat    │ chat UI            │
+      │                             │ Claude tool-use loop     │ endpoint │ course picker      │
+      ▼                             │ Mem0 search/add per turn │◀────────▶│ "jump to 4:32"     │
+  chunk + embed                     │ student tools            │ (JSON)   │ quiz + flashcard   │
+      │                             │ user scoping + integrity │          │ cards              │
+      ▼            search results   └──────────────────────────┘          └────────────────────┘
+  course store ───────────────────▶   search_course_content                 standalone first,
+  (per course)     (chunk schema)     get_material                          LTI launch later
+```
 
 ---
 
 ## The three parts
 
-Each part owns its folder. Don't edit another part's folder without telling its owner; change the shared
-[contracts](#contracts) only by agreement (open a PR and tag everyone).
+Each part owns its folder. Change the shared [contracts](#contracts) only by agreement (separate PR, everyone
+approves).
 
-### Part 1: Lecture ingest + lecture store  ·  owner: _____  ·  folder `tutor/lecture/`
+### Mentee A: content pipeline (data in)  ·  owner: _____  ·  `tutor/content/`
 
-Turn a lecture's raw files into something the tutor can search and teach from.
+- Builds the **per-course stores**: PDFs (notes/slides), video transcripts **with timestamps**, slide frames, then
+  chunking + embeddings.
+- Implements `search_course_content` and `get_material` (see contract 1).
+- Note: OCW transcript PDFs don't carry timestamps. Get them by running speech-to-text with timestamps on the video
+  (e.g. Whisper), or from the YouTube captions, then line them up with the transcript text.
+- **Done when:** both test courses are searchable and **every result carries a `lesson_id` plus a timestamp or
+  page**.
 
-- **Input:** `data/lectures/<lecture_id>/` containing a transcript (PDF or text) and optionally notes/slides (PDF).
-- **Do:** extract text, split into chunks (~150–400 words), keep where each chunk came from (page number, transcript
-  position or timestamp if available), embed the chunks, and pull out **10–30 key concepts** per lecture with short
-  definitions.
-- **Output:** a lecture store that answers `search()`, `get_chunk()` and `list_concepts()` (see contracts).
-- **Done when:** `python -m tutor.lecture ingest mit-7016-f18-l01` and `... mit-6006-s20-l01` both work, and a search
-  for a topic from each lecture returns the right chunks with sources.
+### Mentee B: agent backend (the brain)  ·  owner: _____  ·  `tutor/agent/`
 
-### Part 2: Tutor agent + tools  ·  owner: _____  ·  folder `tutor/agent/`
+- Writes the **system prompt**, the **Claude tool-use loop** (pattern: `agent/loop.py` in the reference repo below)
+  and **Mem0** search + add on each turn ([mem0](https://github.com/mem0ai/mem0): `user_id` = student,
+  `run_id` = course).
+- Implements the student-facing tools: `list_my_courses`, `get_grades`, `get_upcoming_deadlines`, `create_quiz`,
+  `create_flashcards`, `check_answer`, plus calls to A's `search_course_content` / `get_material`.
+  **Grades and deadlines start as mock data**; a Canvas API wrapper comes later.
+- Enforces **user scoping** (a session is locked to one student; tools can never read another student's memory,
+  grades or courses) and the **academic-integrity rule** (explain and give hints; don't hand over answers to graded
+  work).
+- Memory notes: Mem0 only adds memories and never overwrites them, so keep quiz results/mastery in our own small
+  table. Store what the student actually does and asks for, not "learning styles" (that idea doesn't hold up in the
+  research).
+- **Done when:** a CLI **or** one HTTP endpoint answers questions **with citations** and **remembers preferences
+  across sessions**.
 
-The chat itself: a plain tool-use loop (like `agent/loop.py` in the reference repo) where the model decides when to
-look things up, quiz, or save something about the student.
+### Mentee C: Canvas page (the face)  ·  owner: _____  ·  `web/`
 
-- **Tools the model gets:** `search_lecture`, `list_concepts`, `make_quiz`, `grade_answer`, `make_flashcards`,
-  `recall_student`, `save_student_note`, `record_result` (each one calls Part 1 or Part 3 through the contracts).
-- **Rules:** answers come from the lecture and cite their source (page/timestamp). If the lecture doesn't cover it,
-  say so. Hints before answers.
-- **Also:** CLI `python -m tutor chat --student S --lecture L`, and a run log (`logs/<run>/events.jsonl`) of every
-  message, tool call and result: we need this for the research side.
-- **Done when:** a student can chat about either lecture, ask for a 5-question quiz and flashcards, and the answers
-  cite the lecture.
-- Until Parts 1 and 3 are ready, use the **fakes** in `tutor/fakes.py` (see below).
-
-### Part 3: Student memory  ·  owner: _____  ·  folder `tutor/memory/`
-
-Remember each student across sessions, kept in two layers:
-
-| | Profile | Progress |
-|---|---|---|
-| Holds | how they like to learn (examples first, short answers), background, recurring confusions | per concept: mastered or not, quiz attempts, mistakes; short session summaries |
-| Keyed by | `student_id` | `student_id` + `lecture_id` |
-| New lecture | **stays** | starts fresh |
-
-- **Option to evaluate:** [mem0](https://github.com/mem0ai/mem0) for the free-text profile side
-  (`user_id` = student, `run_id` = lecture). It only *adds* memories and never overwrites, so keep **our own
-  progress table** for mastery, which has to be updated.
-- **Don't store "learning styles"** (visual/auditory etc.); that idea doesn't hold up in the research. Store what the
-  student actually does and asks for.
-- **Done when:** after a chat and a quiz, a new session for the same student recalls their preferences, and
-  `get_progress()` shows which concepts they got right/wrong; a different lecture shows a fresh progress list but the
-  same profile.
+- Builds the HTML/JS/CSS chat that will live inside Canvas. **Start standalone**, move to an **LTI launch** later.
+- Renders citations as **"jump to 4:32"** links (open the video at that time) or "notes p.3" links, quizzes and
+  flashcards as **interactive cards**, and a **course picker**.
+- **Done when:** the page works end to end against B's endpoint.
 
 ---
 
 ## Contracts
 
-The only things the parts share. Build against these; anything else inside your folder is up to you.
-Put them in `tutor/contracts.py` (Python dataclasses + `Protocol`s) in the first PR.
+Two shapes, agreed on day one. Until the real thing exists, **B uses a fake search** and **C uses a fake endpoint**
+(`tutor/fakes.py` and `web/fake-endpoint.json`), so all three start at once.
 
-```python
-# ---- shared data ----
-@dataclass
-class Chunk:
-    id: str              # "mit-7016-f18-l01:0042"
-    lecture_id: str
-    text: str
-    source: str          # human-readable citation: "transcript p.3" or "notes p.2" or "12:40"
+### 1. Chunk / search result (A gives it to B)
 
-@dataclass
-class Concept:
-    id: str              # "mit-6006-s20-l01:asymptotic-notation"
-    lecture_id: str
-    name: str
-    summary: str         # 1-2 sentences
-    chunk_ids: list[str] # where it's taught
+```jsonc
+// search_course_content(course_id, query, k=5) -> list of:
+{
+  "chunk_id": "mit-913-s19:lec02:0042",
+  "course_id": "mit-913-s19",
+  "lesson_id": "lec02",
+  "text": "The hippocampus sits in the medial temporal lobe ...",
+  "source": {
+    "type": "video",                 // "video" | "pdf" | "slide"
+    "title": "Lecture 2: Neuroanatomy",
+    "url": "https://archive.org/download/MIT9.13S19/MIT9_13S19_lec02_300k.mp4",
+    "start_sec": 272,                // video only (4:32)
+    "end_sec": 318,
+    "page": null                     // pdf/slide only
+  },
+  "score": 0.83
+}
 
-# ---- Part 1 provides ----
-class LectureStore(Protocol):
-    def search(self, lecture_id: str, query: str, k: int = 5) -> list[Chunk]: ...
-    def get_chunk(self, chunk_id: str) -> Chunk: ...
-    def list_concepts(self, lecture_id: str) -> list[Concept]: ...
-
-# ---- Part 3 provides ----
-class StudentMemory(Protocol):
-    def recall(self, student_id: str, query: str, lecture_id: str | None = None) -> list[str]: ...
-    def save_note(self, student_id: str, note: str, lecture_id: str | None = None) -> None: ...
-    def record_result(self, student_id: str, lecture_id: str, concept_id: str, correct: bool) -> None: ...
-    def get_progress(self, student_id: str, lecture_id: str) -> dict[str, dict]: ...  # concept_id -> {attempts, correct, mastered}
-    def end_session(self, student_id: str, lecture_id: str, transcript: list[dict]) -> None: ...  # summarize + save
-
-# ---- Part 2 provides ----
-# tutor.agent.chat(student_id, lecture_id, lecture: LectureStore, memory: StudentMemory)
+// get_material(course_id, lesson_id) -> the lesson's full metadata + ordered list of chunk_ids
 ```
 
-**Fakes:** `tutor/fakes.py` has a `FakeLectureStore` (3 hard-coded chunks and 2 concepts) and an in-memory
-`FakeStudentMemory`. Part 2 develops against them from day one; Parts 1 and 3 test that their real versions are
-drop-in replacements.
+### 2. Chat endpoint (B gives it to C)
+
+```jsonc
+// POST /chat
+// request
+{ "student_id": "s123", "course_id": "mit-6006-s20", "message": "quiz me on asymptotic notation" }
+
+// response
+{
+  "reply": "Here are 3 questions on asymptotic notation.",
+  "citations": [
+    { "label": "Lecture 1, 12:05", "url": "https://...mp4#t=725", "lesson_id": "lec01", "start_sec": 725, "page": null }
+  ],
+  "quiz": {                          // null unless a quiz was made
+    "quiz_id": "q_01",
+    "questions": [
+      { "id": "q1", "type": "mcq", "prompt": "...", "choices": ["A", "B", "C", "D"], "citation_index": 0 },
+      { "id": "q2", "type": "short", "prompt": "...", "citation_index": 0 }
+    ]
+  },
+  "flashcards": [                    // empty unless flashcards were made
+    { "front": "What does O(n) mean?", "back": "...", "citation_index": 0 }
+  ]
+}
+
+// POST /check_answer  { "student_id", "quiz_id", "question_id", "answer" }
+//   -> { "correct": true|false, "feedback": "...", "citations": [...] }
+// GET  /courses?student_id=s123  -> [{ "course_id": "...", "title": "..." }]
+```
+
+Answers to quiz questions stay on the server: C sends the student's answer to `/check_answer` instead of receiving
+the answer key.
 
 ---
 
@@ -154,15 +153,14 @@ drop-in replacements.
 
 ```
 tutor/
-  contracts.py      shared dataclasses + Protocols (everyone)
-  fakes.py          fake stores for testing (everyone)
-  lecture/          Part 1
-  agent/            Part 2   (loop.py, tools.py, prompts.py, run_log.py, cli)
-  memory/           Part 3
+  content/        Mentee A: ingest, chunk, embed, search_course_content, get_material
+  agent/          Mentee B: prompts.py, loop.py, tools.py, memory (Mem0), run_log.py, cli + http server
+  fakes.py        fake search + fake data so B can start on day one
+web/              Mentee C: chat page (HTML/JS/CSS), fake-endpoint.json
 data/
-  lectures/
-    mit-6006-s20-l01/   transcript + notes + source.md (links, license)
-    mit-7016-f18-l01/   transcript + source.md
+  courses/
+    mit-6006-s20/lec01/source.md
+    mit-913-s19/lec02/source.md
 tests/
 docs/
   browser-agent-guide.html
@@ -170,29 +168,29 @@ docs/
 
 ## Stack (proposed, change by agreement)
 
-Python 3.11+, `uv` for packages, Anthropic API for the tutor model, Postgres + pgvector (or SQLite to start) for
-storage, `pytest` + `ruff`. Keys go in `.env` (copy `.env.example`); never commit `.env`.
+Python 3.11+, `uv`, Anthropic API (tool use), Mem0 for student memory, Postgres + pgvector (or SQLite to start) for
+the course store, a small HTTP server (FastAPI) for the chat endpoint, plain HTML/JS/CSS for the page, `pytest` +
+`ruff`. Keys go in `.env` (copy `.env.example`); never commit `.env`.
 
 ## How we work
 
-1. Branch per part: `part1/...`, `part2/...`, `part3/...`. Open a pull request into `main`; one teammate reviews.
+1. Branch per part: `content/...`, `agent/...`, `web/...`. Pull request into `main`; one teammate reviews.
 2. Contract changes: separate PR, everyone approves.
 3. Keep `main` runnable: tests pass before merging.
-4. Write down decisions and open questions in GitHub Issues so all three of us see them.
+4. Decisions and open questions go in GitHub Issues.
 
 ## Design reference
 
-Code structure is modeled on
-[matheusmaldaner/browser-agent](https://github.com/matheusmaldaner/browser-agent): a plain tool-use loop, one
-`tools.py` listing everything the agent can do, a per-run lease limiting what data it can touch, JSONL run logs, and
-a demo fixture. Study guide: [docs/browser-agent-guide.html](docs/browser-agent-guide.html) (download and open in a
+Backend structure modeled on
+[matheusmaldaner/browser-agent](https://github.com/matheusmaldaner/browser-agent): plain tool-use loop, one
+`tools.py` listing everything the agent can do, a per-session lease limiting what data it can touch, JSONL run logs,
+a demo fixture. Study guide: [docs/browser-agent-guide.html](docs/browser-agent-guide.html) (download, open in a
 browser).
 
 ## Open questions
 
-1. Who owns which part? (fill in the owners above)
-2. Is this standalone or will it plug into Cipher (Canvas) later?
-3. Will real students use it? If yes, check IRB / FERPA with Prof. Aggarwal first.
-4. API keys and budget: whose account?
-5. How do we evaluate it? Proposal: 20 fixed questions per lecture, scored for correctness and correct citation.
-6. Deadline / first demo date?
+1. Who is Mentee A, B, C? (fill in the owners above)
+2. Real students using it? If yes, IRB / FERPA check with Prof. Aggarwal first.
+3. API keys and budget: whose account?
+4. Evaluation: proposal is ~20 fixed questions per course, scored for correctness and correct citation.
+5. First demo date?
