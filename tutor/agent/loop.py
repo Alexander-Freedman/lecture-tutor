@@ -55,7 +55,7 @@ class Tutor:
         history.append({"role": "user", "content": message})
         system = {"role": "system",
                   "content": f"{SYSTEM_PROMPT}\nWhat we know about this student:\n{mem.context_block(message)}"}
-        turn = {"pool": {}, "quiz": None, "cards": [], "open": None, "tools": []}  # what this message produced
+        turn = {"pool": {}, "quiz": None, "cards": [], "open": None, "saved": [], "tools": []}  # what this produced
 
         for _ in range(self.max_turns):
             msg = self.client.chat.completions.create(
@@ -78,7 +78,7 @@ class Tutor:
         if msg and msg.refusal:
             reply = "Sorry, I can't help with that one."
         if reply:
-            mem.remember_turn(message, reply)
+            turn["saved"] += [m.text for m in mem.remember_turn(message, reply)]  # what memory pulled out
         out = self._shape(reply, turn, student_id, course_id)
         log({"student": student_id, "course": course_id, "message": message, "reply": reply, "tools": turn["tools"]})
         return out
@@ -111,6 +111,8 @@ class Tutor:
                         turn["pool"].setdefault(hit["source"]["label"], citation(hit))
             elif name in MEMORY_TOOL_NAMES:
                 text = memory_dispatch(name, args, mem)
+                if name == "save_student_note":
+                    turn["saved"].append(args["note"])
             elif name == "create_quiz":
                 turn["quiz"] = args["questions"]
                 text = f"showing the student {len(args['questions'])} question(s); don't reveal the answers"
@@ -158,6 +160,7 @@ class Tutor:
                  for c in turn["cards"]]
         return {"reply": reply, "citations": citations, "quiz": quiz, "flashcards": cards,
                 "open": turn["open"],  # a citation the page opens right away (show_video)
+                "memory_updated": list(dict.fromkeys(turn["saved"])),  # new things remembered, for "memory updated"
                 "suggestions": SUGGESTIONS, "message_id": f"m_{uuid.uuid4().hex[:10]}"}
 
 

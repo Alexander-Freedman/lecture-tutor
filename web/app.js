@@ -385,8 +385,17 @@ function addTutorMessage(reply, { rateable = true } = {}) {
     citations.length && citationLinks(citations),
     reply.quiz && quizCard(reply.quiz, citations),
     reply.flashcards?.length && flashcardDeck(reply.flashcards, citations),
+    reply.memory_updated?.length && memoryNote(reply.memory_updated),
     rateable && thumbs(reply.message_id || `m_${Date.now()}`)
   ));
+}
+
+// "memory updated" line; click it to see what the tutor saved
+function memoryNote(items) {
+  return h("details", { class: "memory-note" },
+    h("summary", {}, "Memory updated"),
+    h("ul", {}, ...items.map((item) => h("li", {}, item)))
+  );
 }
 
 // thumbs up/down under each reply; click again to clear
