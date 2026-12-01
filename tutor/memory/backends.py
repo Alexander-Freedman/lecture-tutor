@@ -236,6 +236,7 @@ class Mem0Backend:
 
 # ---------------------------------------------------------------------------------------------------------------
 PROGRESS = "progress"  # metadata kind of quiz progress records (tutor/memory/progress.py), never shown as memories
+CHAT = "chat"          # metadata kind of chat transcripts (tutor/memory/chats.py), never shown as memories
 EVENT_TIMEOUT = 20.0   # seconds to wait for the platform to finish extracting
 
 
@@ -244,8 +245,8 @@ class Mem0PlatformBackend(Mem0Backend):
 
     differences from local mem0 that this class absorbs:
     - extraction runs on mem0's servers and add() only returns an event id, so we poll the event for the results
-    - metadata filters have no "in", so course scoping is an OR; quiz progress lives in the same store and is
-      filtered out with "ne"
+    - metadata filters have no "in", so course scoping is an OR; quiz progress and chat transcripts live in the
+      same store and are filtered out with "ne"
     - there is no llm on the client, so the reconcile call goes to openai directly
     """
 
@@ -321,7 +322,8 @@ class Mem0PlatformBackend(Mem0Backend):
 
     @staticmethod
     def _filters(student_id: str, course_id: str | None) -> dict:
-        parts: list[dict] = [{"user_id": student_id}, {"metadata": {"kind": {"ne": PROGRESS}}}]
+        parts: list[dict] = [{"user_id": student_id}, {"metadata": {"kind": {"ne": PROGRESS}}},
+                             {"metadata": {"kind": {"ne": CHAT}}}]
         if course_id is not None:
             parts.append({"OR": [{"metadata": {"course_id": course_id}}, {"metadata": {"course_id": GENERAL}}]})
         return {"AND": parts}

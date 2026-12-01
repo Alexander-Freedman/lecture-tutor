@@ -5,6 +5,7 @@ starts, so no tool call can read or write another student's memory: the model ne
 """
 
 from .backends import MemoryBackend
+from .chats import InMemoryChats
 from .progress import ProgressStore
 from .types import ConceptProgress, MemoryItem
 
@@ -78,11 +79,12 @@ class StudentMemory:
 
 
 class MemoryService:
-    """one per server. hands out a StudentMemory per chat session."""
+    """one per server. hands out a StudentMemory per chat session; chats holds every student's transcripts."""
 
-    def __init__(self, backend: MemoryBackend, progress: ProgressStore):
+    def __init__(self, backend: MemoryBackend, progress: ProgressStore, chats=None):
         self.backend = backend
         self.progress = progress
+        self.chats = chats if chats is not None else InMemoryChats()
 
     def session(self, student_id: str, course_id: str) -> StudentMemory:
         return StudentMemory(self.backend, self.progress, student_id, course_id)
@@ -91,3 +93,4 @@ class MemoryService:
         """delete everything about a student (they asked, or end of study)"""
         self.backend.delete_student(student_id)
         self.progress.forget_student(student_id)
+        self.chats.forget_student(student_id)

@@ -465,7 +465,7 @@ function greet() {
   showSuggestions();
 }
 
-function selectCourse(courseId) {
+async function selectCourse(courseId) {
   if (course) savedChats[course.course_id] = [...messages.childNodes]; // keep this course's chat
   course = courses.find((c) => c.course_id === courseId);
   $("crumb-course").textContent = course.title;
@@ -475,9 +475,28 @@ function selectCourse(courseId) {
     messages.append(...savedChats[courseId]);
     $("suggestions").replaceChildren();
   } else {
+    await showEarlierChats(courseId);
+    if (course.course_id !== courseId) return; // switched course while loading
     greet();
   }
   scrollToBottom();
+}
+
+// a returning student's earlier turns in this course, from the server (plain text, no cards)
+async function showEarlierChats(courseId) {
+  let turns = [];
+  try {
+    turns = await api.getHistory(courseId);
+  } catch {
+    return; // the chat still works without its history
+  }
+  if (course.course_id !== courseId || !turns.length) return;
+  addMessage(h("p", { class: "chat__divider" }, "Earlier chats"));
+  for (const t of turns) {
+    addStudentMessage(t.message);
+    addTutorMessage({ reply: t.reply }, { rateable: false });
+  }
+  addMessage(h("p", { class: "chat__divider" }, "Today"));
 }
 
 // clears the chat on screen only (memory lives on the server)
@@ -515,6 +534,7 @@ $("chat-form").addEventListener("submit", (e) => {
 async function start() {
   $("student-id").textContent = api.STUDENT_ID;
   $("mode-note").textContent = api.isFake ? "(demo with fake data)" : "";
+  $("switch-student").hidden = api.isFake; // the picker only exists on the tutor server
 
   // avatar photo if assets/avatar.png exists, else initials
   const avatar = $("avatar");
@@ -533,7 +553,7 @@ async function start() {
   }
   if (!courses.length) return addErrorMessage("You're not enrolled in any courses with a tutor yet.");
   $("course-select").append(...courses.map((c) => h("option", { value: c.course_id }, c.title)));
-  selectCourse(courses[0].course_id);
+  await selectCourse(courses[0].course_id);
 }
 
 start();

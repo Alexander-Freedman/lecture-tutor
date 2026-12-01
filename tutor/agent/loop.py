@@ -32,6 +32,7 @@ def as_openai(tool: dict) -> dict:
 TOOLS = [as_openai(t) for t in CONTENT_TOOLS + MEMORY_TOOLS + student.STUDENT_TOOLS]
 SUGGESTIONS = ["Explain that with an example", "Quiz me on this", "Make flashcards"]
 LOG = Path("logs") / "chats.jsonl"
+EARLIER_TURNS = 10  # saved turns loaded back into the conversation when a student returns
 
 
 class Tutor:
@@ -51,7 +52,9 @@ class Tutor:
 
     def chat(self, student_id: str, course_id: str, message: str) -> dict:
         mem = self.memory.session(student_id, course_id)  # locked to this student + course
-        history = self.histories.setdefault((student_id, course_id), [])
+        if (student_id, course_id) not in self.histories:  # first message since the server started: pick up
+            self.histories[(student_id, course_id)] = self._earlier_turns(student_id, course_id)
+        history = self.histories[(student_id, course_id)]
         history.append({"role": "user", "content": message})
         system = {"role": "system",
                   "content": f"{SYSTEM_PROMPT}\nWhat we know about this student:\n{mem.context_block(message)}"}
@@ -79,8 +82,23 @@ class Tutor:
             reply = "Sorry, I can't help with that one."
         if reply:
             mem.remember_turn(message, reply)
+            try:
+                self.memory.chats.add(student_id, course_id, message, reply)
+            except Exception as e:  # noqa: BLE001  a lost transcript must not lose the reply
+                log({"student": student_id, "course": course_id, "error": f"saving chat: {e}"})
         out = self._shape(reply, turn, student_id, course_id)
         log({"student": student_id, "course": course_id, "message": message, "reply": reply, "tools": turn["tools"]})
+        return out
+
+    def _earlier_turns(self, student_id: str, course_id: str) -> list[dict]:
+        """the last few saved turns as plain messages, so the model remembers the conversation after a restart"""
+        try:
+            turns = self.memory.chats.get(student_id, course_id)[-EARLIER_TURNS:]
+        except Exception:  # noqa: BLE001
+            return []
+        out = []
+        for t in turns:
+            out += [{"role": "user", "content": t["message"]}, {"role": "assistant", "content": t["reply"]}]
         return out
 
     def check_answer(self, student_id: str, quiz_id: str, question_id: str, answer: str) -> dict | None:

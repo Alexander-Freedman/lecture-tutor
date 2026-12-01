@@ -1,10 +1,10 @@
 // all server calls (readme contract 2).
-// API_BASE null = fake-endpoint.json; set it to b's server url to go live
+// API_BASE null = fake-endpoint.json. the tutor server rewrites this line to its own address when it serves the page.
 
 const API_BASE = null;
 
-// fixed for the mockup; later comes from the canvas login (lti)
-const STUDENT_ID = "s123";
+// the student picked on the server's /students page (a cookie); s123 when there is none, e.g. with fake replies
+const STUDENT_ID = decodeURIComponent(document.cookie.match(/(?:^|; )tutor_student=([^;]*)/)?.[1] || "") || "s123";
 
 const api = {
   STUDENT_ID,
@@ -26,6 +26,14 @@ const api = {
       options.find((o) => o.match.some((word) => text.includes(word))) || // keyword match
       options.find((o) => o.match.length === 0);                          // else default reply
     return structuredClone(match.response); // copy so repeated quizzes don't share state
+  },
+
+  // get /history -> [{ course_id, message, reply, at }], this student's earlier turns in a course
+  async getHistory(courseId) {
+    if (API_BASE) {
+      return request("GET", `/history?student_id=${encodeURIComponent(STUDENT_ID)}&course_id=${encodeURIComponent(courseId)}`);
+    }
+    return [];
   },
 
   // post /check_answer -> { correct, feedback, citations }
