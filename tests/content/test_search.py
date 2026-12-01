@@ -4,10 +4,7 @@ from tutor.content import search_course_content
 
 
 def video_hit_near(results, seconds, tolerance=60):
-    return any(
-        r["source"]["type"] == "video" and abs(r["source"]["start_sec"] - seconds) <= tolerance
-        for r in results
-    )
+    return any(r["source"]["type"] == "video" and abs(r["source"]["start_sec"] - seconds) <= tolerance for r in results)
 
 
 def test_exact_lecture_sentence_points_to_its_moment():

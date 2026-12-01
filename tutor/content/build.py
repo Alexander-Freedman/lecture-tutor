@@ -57,10 +57,7 @@ def build_lesson(ldir: Path, fetch: bool = False) -> tuple[list[dict], dict]:
         words = transcript_text(ldir / video["transcript_file"]).split()
         cap_words = timed_words(parse_vtt(cap_path.read_text(encoding="utf-8")))
         rate = match_rate(words, cap_words)
-        print(
-            f"  {lid}: transcript {len(words)} words, captions {len(cap_words)} words, "
-            f"matched {rate:.1%}"
-        )
+        print(f"  {lid}: transcript {len(words)} words, captions {len(cap_words)} words, matched {rate:.1%}")
         if rate < MIN_MATCH_RATE:
             raise SystemExit(
                 f"{cid}/{lid}: only {rate:.1%} of the transcript matched the "
@@ -141,9 +138,7 @@ def write_outputs(ldir: Path, records: list[dict], material: dict) -> None:
     with (ldir / "chunks.jsonl").open("w", encoding="utf-8", newline="\n") as f:
         for r in records:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    (ldir / "material.json").write_text(
-        json.dumps(material, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    (ldir / "material.json").write_text(json.dumps(material, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> int:

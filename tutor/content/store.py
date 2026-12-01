@@ -178,10 +178,7 @@ def search(
     con = connect(course_id)
     if con is None:
         return []
-    sql = (
-        "SELECT c.record, bm25(fts) AS rank FROM fts JOIN chunks c ON c.id = fts.rowid "
-        "WHERE fts MATCH ?"
-    )
+    sql = "SELECT c.record, bm25(fts) AS rank FROM fts JOIN chunks c ON c.id = fts.rowid WHERE fts MATCH ?"
     args: list = [match]
     if lesson_id is not None:
         sql += " AND c.lesson_id = ?"

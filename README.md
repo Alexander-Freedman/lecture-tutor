@@ -71,9 +71,10 @@ approves).
 - Enforces **user scoping** (a session is locked to one student; tools can never read another student's memory,
   grades or courses) and the **academic-integrity rule** (explain and give hints; don't hand over answers to graded
   work).
-- Memory notes: Mem0 only adds memories and never overwrites them, so keep quiz results/mastery in our own small
-  table. Store what the student actually does and asks for, not "learning styles" (that idea doesn't hold up in the
-  research).
+- **Memory is its own module, owned by Alex: [`tutor/memory/`](tutor/memory/README.md).** B calls it each turn:
+  `mem.context_block(msg)` into the prompt, the four memory tools (`recall_student`, `save_student_note`,
+  `record_result`, `get_progress`) in the tools list, and `mem.remember_turn(msg, reply)` after the reply. Profile
+  memories live in Mem0; quiz mastery lives in our own table because Mem0 only adds and never overwrites.
 - **Done when:** a CLI **or** one HTTP endpoint answers questions **with citations** and **remembers preferences
   across sessions**.
 
@@ -154,7 +155,8 @@ the answer key.
 ```
 tutor/
   content/        Mentee A: ingest, chunk, embed, search_course_content, get_material
-  agent/          Mentee B: prompts.py, loop.py, tools.py, memory (Mem0), run_log.py, cli + http server
+  agent/          Mentee B: prompts.py, loop.py, tools.py, run_log.py, cli + http server
+  memory/         Alex: student memory (Mem0 profile + progress table), memory tools for B's loop
   fakes.py        fake search + fake data so B can start on day one
 web/              Mentee C: chat page (HTML/JS/CSS), fake-endpoint.json
 data/
@@ -174,7 +176,7 @@ the course store, a small HTTP server (FastAPI) for the chat endpoint, plain HTM
 
 ## How we work
 
-1. Branch per part: `content/...`, `agent/...`, `web/...`. Pull request into `main`; one teammate reviews.
+1. Branch per part: `content/...`, `agent/...`, `memory/...`, `web/...`. Pull request into `main`; one teammate reviews.
 2. Contract changes: separate PR, everyone approves.
 3. Keep `main` runnable: tests pass before merging.
 4. Decisions and open questions go in GitHub Issues.

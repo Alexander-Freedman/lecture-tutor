@@ -72,11 +72,7 @@ def document_pages(path: Path) -> list[str]:
     """
     out = []
     for raw in read_pdf_pages(path):
-        kept = [
-            ln
-            for ln in raw.splitlines()
-            if not _PAGE_NUMBER_LINE.match(ln) and not _RUNNING_HEADER.match(ln)
-        ]
+        kept = [ln for ln in raw.splitlines() if not _PAGE_NUMBER_LINE.match(ln) and not _RUNNING_HEADER.match(ln)]
         text = _OCW_IMAGE_NOTICE.sub(" ", collapse("\n".join(kept)))
         text = _OCW_LICENSE_SENTENCE.sub(" ", text)
         text = collapse(_OCW_LICENSE_FRAGMENT.sub(" ", text))
