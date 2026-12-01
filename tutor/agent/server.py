@@ -59,7 +59,10 @@ def chat(body: ChatIn):
         raise HTTPException(404, "unknown course")
     if not body.message.strip():
         raise HTTPException(400, "empty message")
-    return tutor().chat(body.student_id, body.course_id, body.message)
+    try:
+        return tutor().chat(body.student_id, body.course_id, body.message)
+    except Exception as e:  # e.g. no api credits: send a clear message instead of a bare 500
+        raise HTTPException(502, f"the model call failed: {e}") from e
 
 
 @app.post("/check_answer")
