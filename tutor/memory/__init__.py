@@ -12,27 +12,34 @@ see tutor/memory/README.md
 
 import os
 
-from .backends import InMemoryBackend, Mem0Backend, MemoryBackend
-from .progress import ProgressStore
+from .backends import InMemoryBackend, Mem0Backend, Mem0PlatformBackend, MemoryBackend
+from .progress import Mem0ProgressStore, ProgressStore
 from .scoped import MemoryService, StudentMemory
 from .tools import MEMORY_TOOL_NAMES, MEMORY_TOOLS, dispatch
 from .types import ConceptProgress, MemoryItem
 
 __all__ = [
     "build_service", "MemoryService", "StudentMemory", "MemoryItem", "ConceptProgress",
-    "InMemoryBackend", "Mem0Backend", "MemoryBackend", "ProgressStore",
+    "InMemoryBackend", "Mem0Backend", "Mem0PlatformBackend", "MemoryBackend", "ProgressStore",
+    "Mem0ProgressStore",
     "MEMORY_TOOLS", "MEMORY_TOOL_NAMES", "dispatch",
 ]
 
 
 def build_service(backend: str | None = None) -> MemoryService:
-    """backend: "mem0" or "memory". default: MEMORY_BACKEND from .env, else "memory" (no keys needed)"""
-    from .config import mem0_config, memory_home
+    """backend: "memory" (no keys), "mem0" (local mem0 + sqlite) or "mem0-platform" (hosted mem0, nothing stored
+    locally). default: MEMORY_BACKEND from .env, else memory"""
+    from .config import mem0_config, mem0_platform_key, memory_home
 
     choice = (backend or os.environ.get("MEMORY_BACKEND", "memory")).lower()
     if choice == "mem0":
         home = memory_home()
         return MemoryService(Mem0Backend(mem0_config()), ProgressStore(home / "progress.sqlite"))
+    if choice == "mem0-platform":
+        from mem0 import MemoryClient
+
+        client = MemoryClient(api_key=mem0_platform_key())  # one client for memories and progress
+        return MemoryService(Mem0PlatformBackend(client), Mem0ProgressStore(client))
     if choice == "memory":
         return MemoryService(InMemoryBackend(), ProgressStore(":memory:"))
-    raise ValueError(f"MEMORY_BACKEND must be 'mem0' or 'memory', not {choice!r}")
+    raise ValueError(f"MEMORY_BACKEND must be 'memory', 'mem0' or 'mem0-platform', not {choice!r}")

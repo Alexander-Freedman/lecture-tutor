@@ -1,13 +1,16 @@
 """quiz results and mastery, per student per course
 
-kept in our own sqlite table rather than in mem0 on purpose. mastery is a count that must be exact and update on
-every answer; mem0 stores llm-written sentences and is searched by meaning, which is the wrong tool for that.
+mastery is a count that must be exact and update on every answer, so it is never written by an llm:
+- ProgressStore: a sqlite table (local mem0, and in-memory for tests)
+- Mem0ProgressStore: one record per concept in hosted mem0, counts kept in its metadata and changed with
+  update(). used with MEMORY_BACKEND=mem0-platform so nothing is stored on this machine.
 """
 
 import sqlite3
 import time
 from pathlib import Path
 
+from .backends import PROGRESS
 from .types import ConceptProgress
 
 RECENT_WINDOW = 5
@@ -66,3 +69,68 @@ class ProgressStore:
 
 def _norm(concept: str) -> str:
     return " ".join(concept.lower().split())
+
+
+class Mem0ProgressStore:
+    """same methods as ProgressStore, kept in hosted mem0 (MemoryClient). one record per student + course +
+    concept, with metadata {kind: "progress", course_id, concept, attempts, correct, recent}. keeps totals and
+    the last RECENT_WINDOW results, not every answer. two answers to the same concept at the same instant could
+    lose one count; fine for a tutor, not for grading."""
+
+    def __init__(self, client):
+        self._m = client
+
+    def _rows(self, student_id: str, course_id: str, concept: str | None = None) -> list[dict]:
+        parts = [{"user_id": student_id}, {"metadata": {"kind": PROGRESS}}, {"metadata": {"course_id": course_id}}]
+        if concept is not None:
+            parts.append({"metadata": {"concept": concept}})
+        return self._m.get_all(filters={"AND": parts}, page_size=200).get("results", [])
+
+    def record(self, student_id: str, course_id: str, concept: str, correct: bool,
+               question_id: str | None = None) -> None:
+        concept = _norm(concept)
+        rows = self._rows(student_id, course_id, concept)
+        if rows:
+            p = _from_meta(rows[0]["metadata"])
+            _add(p, bool(correct))
+            self._m.update(rows[0]["id"], metadata=_to_meta(p, course_id))
+        else:
+            p = ConceptProgress(concept)
+            _add(p, bool(correct))
+            self._m.add(f"Quiz progress: {concept}", user_id=student_id, infer=False,
+                        metadata=_to_meta(p, course_id))
+
+    def get(self, student_id: str, course_id: str) -> dict[str, ConceptProgress]:
+        out = {}
+        for row in self._rows(student_id, course_id):
+            p = _from_meta(row.get("metadata") or {})
+            out[p.concept] = p
+        return out
+
+    weak = ProgressStore.weak
+
+    def forget_student(self, student_id: str) -> None:
+        rows = self._m.get_all(filters={"AND": [{"user_id": student_id}, {"metadata": {"kind": PROGRESS}}]},
+                               page_size=200).get("results", [])
+        for row in rows:
+            self._m.delete(row["id"])
+
+
+def _add(p: ConceptProgress, correct: bool) -> None:
+    p.attempts += 1
+    p.correct += int(correct)
+    p.last_correct = correct
+    p.recent = (p.recent + [correct])[-RECENT_WINDOW:]
+
+
+def _to_meta(p: ConceptProgress, course_id: str) -> dict:
+    return {"kind": PROGRESS, "course_id": course_id, "concept": p.concept, "attempts": p.attempts,
+            "correct": p.correct, "recent": [int(r) for r in p.recent]}
+
+
+def _from_meta(meta: dict) -> ConceptProgress:
+    """mem0 hands numbers back as strings after an add and as numbers after an update: accept both"""
+    recent = [bool(int(r)) for r in meta.get("recent") or []]
+    return ConceptProgress(concept=meta.get("concept", ""), attempts=int(meta.get("attempts") or 0),
+                           correct=int(meta.get("correct") or 0), last_correct=recent[-1] if recent else None,
+                           recent=recent)

@@ -8,10 +8,13 @@ general memories (about the student, e.g. "likes worked examples") are stored wi
 follow the student into every course. course memories are tagged with that course.
 """
 
+from __future__ import annotations
+
 import itertools
 import json
 import logging
 import re
+import time
 from typing import Protocol
 
 from .types import MemoryItem
@@ -163,7 +166,7 @@ class Mem0Backend:
         new_ids = {i.id for i in new}
         old: dict[str, str] = {}
         for item in new:
-            res = self._m.search(item.text, top_k=RECONCILE_CANDIDATES, filters={"user_id": student_id})
+            res = self._m.search(item.text, top_k=RECONCILE_CANDIDATES, filters=self._filters(student_id, None))
             for r in res.get("results", []):
                 if r.get("id") and r["id"] not in new_ids:
                     old.setdefault(r["id"], r.get("memory", ""))
@@ -177,10 +180,7 @@ class Mem0Backend:
             new="\n".join(f"- {i.text}" for i in new),
         )
         try:
-            raw = self._m.llm.generate_response(
-                messages=[{"role": "user", "content": prompt}], response_format={"type": "json_object"}
-            )
-            picks = _parse_remove(raw)
+            picks = _parse_remove(self._judge(prompt))
         except Exception as e:  # noqa: BLE001
             log.warning("memory reconcile skipped: %s", e)
             return []
@@ -196,6 +196,12 @@ class Mem0Backend:
             except Exception as e:  # noqa: BLE001
                 log.warning("could not delete replaced memory %s: %s", mid, e)
         return deleted
+
+    def _judge(self, prompt: str) -> str:
+        """the reconcile llm call: local mem0 already has its llm configured, so use it"""
+        return self._m.llm.generate_response(
+            messages=[{"role": "user", "content": prompt}], response_format={"type": "json_object"}
+        )
 
     def search(self, student_id, query, k, course_id):
         res = self._m.search(query, top_k=k, filters=self._filters(student_id, course_id))
@@ -226,6 +232,99 @@ class Mem0Backend:
             course_id=None if course in (None, GENERAL) else course,
             score=r.get("score"),
         )
+
+
+# ---------------------------------------------------------------------------------------------------------------
+PROGRESS = "progress"  # metadata kind of quiz progress records (tutor/memory/progress.py), never shown as memories
+EVENT_TIMEOUT = 20.0   # seconds to wait for the platform to finish extracting
+
+
+class Mem0PlatformBackend(Mem0Backend):
+    """hosted mem0 (app.mem0.ai, MEM0_API_KEY): memories show on the mem0 dashboard and nothing is stored locally.
+
+    differences from local mem0 that this class absorbs:
+    - extraction runs on mem0's servers and add() only returns an event id, so we poll the event for the results
+    - metadata filters have no "in", so course scoping is an OR; quiz progress lives in the same store and is
+      filtered out with "ne"
+    - there is no llm on the client, so the reconcile call goes to openai directly
+    """
+
+    def __init__(self, client=None, judge=None, poll_every: float = 0.4):
+        if client is None:
+            from mem0 import MemoryClient
+
+            from .config import mem0_platform_key
+
+            client = MemoryClient(api_key=mem0_platform_key())
+        self._m = client
+        self._judge_fn = judge
+        self._poll_every = poll_every
+
+    def add_conversation(self, student_id, course_id, messages):
+        res = self._m.add(
+            messages,
+            user_id=student_id,
+            metadata={"course_id": GENERAL, "source_course": course_id, "kind": "fact"},
+            custom_instructions=TUTOR_INSTRUCTIONS,
+        )
+        items = [MemoryItem(id=r["id"], text=(r.get("data") or {}).get("memory", ""), kind="fact")
+                 for r in self._wait(res) if r.get("event") == "ADD" and r.get("id")]
+        self._reconcile(student_id, items)
+        return items
+
+    def add_note(self, student_id, text, kind, course_id):
+        res = self._m.add(
+            text, user_id=student_id, metadata={"course_id": course_id or GENERAL, "kind": kind}, infer=False,
+        )
+        results = res.get("results") or []
+        mid = results[0].get("id", "") if results else ""
+        item = MemoryItem(id=mid, text=text, kind=kind, course_id=course_id)
+        self._reconcile(student_id, [item])
+        return item
+
+    def list(self, student_id, course_id):
+        res = self._m.get_all(filters=self._filters(student_id, course_id), page_size=200)
+        return [self._item(r) for r in res.get("results", [])]
+
+    def _wait(self, res: dict) -> list[dict]:
+        """the extracted memories of an async add, or [] if mem0 is still busy after EVENT_TIMEOUT"""
+        if res.get("results") is not None:
+            return res["results"]
+        event_id = res.get("event_id")
+        deadline = time.monotonic() + EVENT_TIMEOUT
+        while event_id and time.monotonic() < deadline:
+            event = self._m.client.get(f"/v1/event/{event_id}/").json()
+            status = event.get("status")
+            if status == "SUCCEEDED":
+                return event.get("results") or []
+            if status not in ("PENDING", "RUNNING"):
+                log.warning("mem0 add %s ended %s: %s", event_id, status, event.get("error"))
+                return []
+            time.sleep(self._poll_every)
+        log.warning("mem0 add %s still running after %ss; it will show up later", event_id, EVENT_TIMEOUT)
+        return []
+
+    def _judge(self, prompt: str) -> str:
+        if self._judge_fn is None:
+            import openai
+
+            from .config import memory_llm_model
+
+            client, model = openai.OpenAI(), memory_llm_model()
+            # a yes/no-style pick: gpt-5-mini answers the same with minimal reasoning in ~0.9s instead of ~2.4s
+            extra = {"reasoning_effort": "minimal"} if model.startswith("gpt-5") and "." not in model else {}
+            self._judge_fn = lambda p: client.chat.completions.create(
+                model=model, messages=[{"role": "user", "content": p}], response_format={"type": "json_object"},
+                **extra,
+            ).choices[0].message.content
+        return self._judge_fn(prompt)
+
+    @staticmethod
+    def _filters(student_id: str, course_id: str | None) -> dict:
+        parts: list[dict] = [{"user_id": student_id}, {"metadata": {"kind": {"ne": PROGRESS}}}]
+        if course_id is not None:
+            parts.append({"OR": [{"metadata": {"course_id": course_id}}, {"metadata": {"course_id": GENERAL}}]})
+        return {"AND": parts}
 
 
 def _parse_remove(raw) -> list[int]:
