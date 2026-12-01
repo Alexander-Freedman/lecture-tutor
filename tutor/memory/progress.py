@@ -1,7 +1,7 @@
 """quiz results and mastery, per student per course
 
-kept in our own sqlite table rather than in mem0 on purpose. mem0 only ever adds memories, it never overwrites,
-so "confused about X" and "now understands X" would both stay forever. mastery has to be a number we update.
+kept in our own sqlite table rather than in mem0 on purpose. mastery is a count that must be exact and update on
+every answer; mem0 stores llm-written sentences and is searched by meaning, which is the wrong tool for that.
 """
 
 import sqlite3

@@ -8,7 +8,7 @@ What the tutor remembers about each student, in two layers:
 |---|---|---|
 | Holds | how they like to learn, background, misconceptions, goals (short sentences) | per concept: attempts, correct, mastered |
 | Scope | the student; general notes follow them to **every course**, course notes stay in that course | student + course |
-| Why here | fuzzy, free text, needs search | exact numbers that must update (mem0 only adds, never overwrites) |
+| Why here | fuzzy, free text, needs search | exact counts that update on every answer |
 
 Every chat session gets a `StudentMemory` **locked to one student and one course** (like `LeasedVault` in the
 browser-agent repo). The model never passes a `student_id`, so it can't read or write another student's memory.
@@ -53,6 +53,14 @@ Mastery rule (MVP): at least 3 attempts and the last 3 correct.
 
 What mem0 is told to keep and skip is in `TUTOR_INSTRUCTIONS` in `backends.py` (keeps preferences, background,
 misconceptions, goals; skips lecture content, quiz answers, "learning style" labels, sensitive details).
+
+**Newer memories replace older ones.** mem0 2.x only adds (it dropped its update/delete step in
+[mem0ai/mem0#4805](https://github.com/mem0ai/mem0/pull/4805)), so after every add `Mem0Backend._reconcile` looks up
+the student's similar older memories and asks the LLM which ones the new memory contradicts, repeats, or makes
+outdated (`RECONCILE_PROMPT`). Those are deleted with mem0's `delete()`, which keeps them in mem0's history. Example:
+"Prefers long answers" is removed when "Wants short answers" arrives, and "Confuses big O and Theta" is removed
+when the student says they get it now. It costs one extra LLM call only when a similar older memory exists, and
+if that call fails the new memory is still kept.
 
 ## Setup
 

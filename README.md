@@ -154,7 +154,8 @@ approves).
 - **Memory is its own module, owned by Alex: [`tutor/memory/`](tutor/memory/README.md).** B calls it each turn:
   `mem.context_block(msg)` into the prompt, the four memory tools (`recall_student`, `save_student_note`,
   `record_result`, `get_progress`) in the tools list, and `mem.remember_turn(msg, reply)` after the reply. Profile
-  memories live in Mem0; quiz mastery lives in our own table because Mem0 only adds and never overwrites.
+  memories live in Mem0; quiz mastery lives in our own table because it needs exact counts. New memories replace the older ones
+  they contradict (see the memory README).
 - **Done when:** a CLI **or** one HTTP endpoint answers questions **with citations** and **remembers preferences
   across sessions**.
 

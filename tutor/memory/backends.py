@@ -9,12 +9,15 @@ follow the student into every course. course memories are tagged with that cours
 """
 
 import itertools
+import json
+import logging
 import re
 from typing import Protocol
 
 from .types import MemoryItem
 
 GENERAL = "general"
+log = logging.getLogger(__name__)
 
 # what mem0 should and should not keep. appended to mem0's own extraction prompt.
 TUTOR_INSTRUCTIONS = """\
@@ -93,13 +96,38 @@ def _words(text: str) -> set[str]:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# mem0 2.x only ever ADDs (mem0ai/mem0#4805 dropped its UPDATE/DELETE step), so "prefers analogies first" and a
+# later "now prefers the formal definition first" would both stay. after each add we ask the LLM which older
+# memories the new ones replace, and delete those through mem0's public delete() (kept in mem0's history).
+RECONCILE_PROMPT = """\
+You keep a tutor's memory of one student up to date. New memories were just saved. Decide which OLD memories are
+now wrong or redundant because of the new ones.
+Remove an old memory if a new memory:
+- contradicts it or changes it (e.g. old "Prefers long answers", new "Wants short answers")
+- says the same thing, or says it more completely (e.g. old "Has an exam", new "Has the algorithms midterm on Friday")
+- shows it no longer holds (e.g. old "Confuses big O and big Theta", new "Now understands big O vs big Theta")
+Keep an old memory if it is about something else, even a related topic.
+
+Old memories:
+{old}
+
+New memories:
+{new}
+
+Answer with JSON only: {{"remove": ["<id of an old memory>", ...]}}. Use [] if nothing should be removed.
+"""
+RECONCILE_CANDIDATES = 5  # similar old memories looked at per new memory
+
+
 class Mem0Backend:
     """mem0 open-source Memory. config comes from tutor.memory.config.mem0_config()."""
 
-    def __init__(self, config: dict):
-        from mem0 import Memory  # imported here so tests without mem0 installed still run
+    def __init__(self, config: dict | None = None, memory=None):
+        if memory is None:
+            from mem0 import Memory  # imported here so tests without mem0 installed still run
 
-        self._m = Memory.from_config(config)
+            memory = Memory.from_config(config)
+        self._m = memory
 
     def add_conversation(self, student_id, course_id, messages):
         # what mem0 extracts is about the student (TUTOR_INSTRUCTIONS), so it follows them to every course.
@@ -110,7 +138,9 @@ class Mem0Backend:
             metadata={"course_id": GENERAL, "source_course": course_id, "kind": "fact"},
             prompt=TUTOR_INSTRUCTIONS,
         )
-        return [self._item(r) for r in res.get("results", [])]
+        items = [self._item(r) for r in res.get("results", [])]
+        self._reconcile(student_id, items)
+        return items
 
     def add_note(self, student_id, text, kind, course_id):
         res = self._m.add(
@@ -120,7 +150,52 @@ class Mem0Backend:
             infer=False,  # store exactly what the agent decided, no LLM rewrite
         )
         results = res.get("results", [])
-        return self._item(results[0]) if results else MemoryItem(id="", text=text, kind=kind, course_id=course_id)
+        item = self._item(results[0]) if results else MemoryItem(id="", text=text, kind=kind, course_id=course_id)
+        self._reconcile(student_id, [item])
+        return item
+
+    def _reconcile(self, student_id: str, new: list[MemoryItem]) -> list[str]:
+        """delete older memories that the new ones replace. returns the deleted ids.
+        a failure here never loses the new memory: it is already saved, so we log and move on."""
+        new = [i for i in new if i.id and i.text]
+        if not new:
+            return []
+        new_ids = {i.id for i in new}
+        old: dict[str, str] = {}
+        for item in new:
+            res = self._m.search(item.text, top_k=RECONCILE_CANDIDATES, filters={"user_id": student_id})
+            for r in res.get("results", []):
+                if r.get("id") and r["id"] not in new_ids:
+                    old.setdefault(r["id"], r.get("memory", ""))
+        if not old:
+            return []  # nothing similar to compare against: no extra llm call
+
+        # short numbered ids so the llm can't invent or garble a uuid
+        numbered = dict(enumerate(old))
+        prompt = RECONCILE_PROMPT.format(
+            old="\n".join(f"{n}: {old[mid]}" for n, mid in numbered.items()),
+            new="\n".join(f"- {i.text}" for i in new),
+        )
+        try:
+            raw = self._m.llm.generate_response(
+                messages=[{"role": "user", "content": prompt}], response_format={"type": "json_object"}
+            )
+            picks = _parse_remove(raw)
+        except Exception as e:  # noqa: BLE001
+            log.warning("memory reconcile skipped: %s", e)
+            return []
+
+        deleted = []
+        for n in picks:
+            mid = numbered.get(n)
+            if mid is None:
+                continue
+            try:
+                self._m.delete(mid)
+                deleted.append(mid)
+            except Exception as e:  # noqa: BLE001
+                log.warning("could not delete replaced memory %s: %s", mid, e)
+        return deleted
 
     def search(self, student_id, query, k, course_id):
         res = self._m.search(query, top_k=k, filters=self._filters(student_id, course_id))
@@ -151,3 +226,18 @@ class Mem0Backend:
             course_id=None if course in (None, GENERAL) else course,
             score=r.get("score"),
         )
+
+
+def _parse_remove(raw) -> list[int]:
+    """the numbered ids from {"remove": [...]}; tolerant of code fences and of ids sent as strings"""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
+    data = json.loads(text) if text else {}
+    out = []
+    for v in data.get("remove", []) if isinstance(data, dict) else []:
+        try:
+            out.append(int(v))
+        except (TypeError, ValueError):
+            continue
+    return out
