@@ -1,12 +1,14 @@
 """the hosted demo: site password, student picker, /admin, history. fake model, in-memory memory"""
 
 import pytest
-from fastapi.testclient import TestClient
-from test_agent import FakeOpenAI, text
 
-from tutor.agent import server, site
-from tutor.memory import build_service
-from tutor.memory.chats import Mem0Chats
+pytest.importorskip("fastapi", reason="install the agent extra to test the server")
+from fastapi.testclient import TestClient  # noqa: E402
+from test_agent import FakeOpenAI, text  # noqa: E402
+
+from tutor.agent import server, site  # noqa: E402
+from tutor.memory import build_service  # noqa: E402
+from tutor.memory.chats import Mem0Chats  # noqa: E402
 
 
 @pytest.fixture

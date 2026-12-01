@@ -44,16 +44,15 @@ You need Python 3.11+, git and an OpenAI API key. Commands below are for Windows
 
    Ask a question, then "quiz me" or "make flashcards". Answers should cite the lecture.
 
-4. Run the server and the page, in two terminals inside the repo with the venv active:
+4. Run the full app:
 
    ```powershell
-   python -m tutor.agent serve                  # chat server on http://localhost:8000
-   python -m http.server 8765 --directory web   # page on http://localhost:8765
+   python -m tutor.agent serve                  # http://localhost:8000
    ```
 
-   In `web/api.js` change `const API_BASE = null;` to `const API_BASE = "http://localhost:8000";` and reload the
-   page. With `API_BASE = null` the page uses fake replies from `web/fake-endpoint.json` (no server or key needed),
-   which is handy for UI work. Don't commit that change to `api.js`.
+   Open http://localhost:8000, pick or create a student, and chat. The server serves the page and points it at
+   itself. For UI work without a server or key, serve the folder instead
+   (`python -m http.server 8765 --directory web`): the page then uses fake replies from `web/fake-endpoint.json`.
 
 5. Optional, lasting memory. By default memory lives in the server process and is lost on restart. Set
    `MEMORY_BACKEND` in `.env` to `mem0` (open-source mem0 on this machine, stored under `data/memory/`) or
@@ -69,7 +68,8 @@ Copy `.env.example` to `.env`. Keys:
 - `MEMORY_BACKEND`: `memory` (default), `mem0` or `mem0-platform`
 - `MEMORY_LLM_PROVIDER`, `MEMORY_LLM_MODEL`, `MEMORY_HOME`: memory settings, see the memory README
 - `MEM0_API_KEY`: only for `mem0-platform`
-- `TUTOR_WEB_ORIGINS`: page addresses allowed to call the server
+- `TUTOR_WEB_ORIGINS`: other page addresses allowed to call the server (the fake-reply page on port 8765)
+- `SITE_PASSWORD`: one password for the whole site, `/admin` included. Blank means no login, for local work
 
 ## How it fits together
 
@@ -207,20 +207,40 @@ plain tool-use loop, one `tools.py` listing what the agent can do, sessions lock
 JSONL run logs. Study guide: [docs/browser-agent-guide.html](docs/browser-agent-guide.html) (download and open in a
 browser).
 
+## Hosted demo
+
+The same server runs the shareable demo:
+
+- `SITE_PASSWORD` in `.env` puts a login in front of every page and endpoint.
+- After logging in, `/students` lets you start a new student or continue as an existing one. The list and everything
+  about each student (memories, quiz progress, chats) come from the memory backend, so use
+  `MEMORY_BACKEND=mem0-platform` to keep it all in hosted mem0.
+- Returning students see their earlier chats, and the tutor picks the conversation back up after a restart.
+- `/admin` lists every student; each one shows what the tutor remembers, quiz progress and every chat.
+
+To put it on a public address, run a Cloudflare Tunnel next to the server (once: `cloudflared tunnel login`,
+`cloudflared tunnel create <name>`, `cloudflared tunnel route dns <name> <hostname>`, and a config whose ingress
+sends `<hostname>` to `http://localhost:8000`):
+
+```
+python -m tutor.agent serve
+cloudflared tunnel --config ~/.cloudflared/<name>.yml run <name>
+```
+
+The site is up only while both run on that machine.
+
 ## Tests
 
-`pip install pytest httpx` (or `uv sync`), then `pytest`.
-
-Known issue: when the whole suite runs together, 3 tests in `tests/content/test_vectors.py` fail because
-`tests/agent/conftest.py` turns meaning-based search off for the whole run. `pytest tests/content`,
-`pytest tests/agent` and `pytest tests/test_memory.py` each pass on their own. A fix is open in a pull request.
+`uv sync --extra agent --extra memory --extra content --group dev`, then `pytest`. Tests that need real keys are
+skipped unless `MEMORY_BACKEND=mem0` or `MEM0_API_KEY` is set.
 
 ## Troubleshooting
 
 - `the model call failed: Missing credentials`: `OPENAI_API_KEY` is not set in `.env`, or the server was started from
   another folder.
-- The page shows fake answers: `API_BASE` in `web/api.js` is still `null`.
-- The page says the server failed, or a CORS error: the server is not running, or the page is not on
-  `http://localhost:8765` (see `TUTOR_WEB_ORIGINS`).
-- Double-clicking `index.html` shows nothing: serve it with `python -m http.server` as above.
+- The page shows fake answers: it was opened from `python -m http.server` (port 8765). Open the server's address
+  (http://localhost:8000) instead.
+- Double-clicking `index.html` shows nothing: open it through the server as above.
+- The public address shows Cloudflare's 502 page: the tunnel lost its connection (often after a VPN or network
+  change) or the server is down. Restart the tunnel, and the server if http://localhost:8000 does not load.
 - `Activate.ps1 cannot be loaded`: run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.

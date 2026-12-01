@@ -25,7 +25,8 @@ python -m tutor.agent serve                 # http://localhost:8000 (python -m t
 python -m tutor.agent chat mit-6006-s20     # or chat in the terminal
 ```
 
-Then in `web/api.js` set `API_BASE = "http://localhost:8000"` and open the page.
+Then open http://localhost:8000: the server also serves the page, the student picker (`/students`) and `/admin`
+(see `site.py` and the hosted demo section of the root README).
 
 ## How a message is answered
 
@@ -37,7 +38,8 @@ Then in `web/api.js` set `API_BASE = "http://localhost:8000"` and open the page.
 4. The reply, citations (only passages the model read), quiz (without answers), flashcards, `open`, `suggestions`
    and a `message_id` go back to the page.
 5. `remember_turn` lets memory keep anything lasting the student said. Every message, answer check and thumbs
-   rating is logged to `logs/chats.jsonl`.
+   rating is logged to `logs/chats.jsonl`, and the turn is saved to the student's chats in the memory backend
+   (`/history`, `/admin`).
 
 Quiz answers stay on the server. `/check_answer` grades the answer (multiple choice: exact choice; short answer: any
 accepted phrase), records the result in memory progress, and only works for the student who got the quiz.
@@ -46,13 +48,14 @@ accepted phrase), records the result in memory progress, and only works for the 
 
 - `TUTOR_MODEL`: default `gpt-5-mini`
 - `TUTOR_MAX_TURNS`: tool rounds per message, default 12
-- `TUTOR_WEB_ORIGINS`: addresses allowed to call the server, default `http://localhost:8765,http://127.0.0.1:8765`
+- `TUTOR_WEB_ORIGINS`: other addresses allowed to call the server, default `http://localhost:8765,http://127.0.0.1:8765`
+- `SITE_PASSWORD`: when set, every page and endpoint needs a login first
 - Memory and content settings: see their READMEs
 
 ## Limits
 
-- Conversations and quizzes live in server memory, so a restart forgets them. Student memory and progress are kept
-  when a lasting memory backend is set.
+- Quizzes live in server memory, so a restart forgets unanswered ones. Conversations come back from the saved chats
+  (the last 10 turns per course), and memory and progress are kept when a lasting memory backend is set.
 - Grades and deadlines are mock data until a Canvas API wrapper exists.
 - `/courses` lists every built course for every student; enrollment is not checked yet.
 - The student id comes from the page. It must come from the Canvas login (LTI) before real students use it.
