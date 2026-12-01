@@ -1,0 +1,294 @@
+{
+  "_note": "FAKE data for building the page before Mentee B's server exists. Shapes follow README contract 2. Timestamps and answers are made up for testing, not checked against the lectures. 'suggestions' (follow-up questions) is a proposed addition to contract 2.",
+  "courses": [
+    {
+      "course_id": "mit-6006-s20",
+      "title": "MIT 6.006 Introduction to Algorithms"
+    },
+    {
+      "course_id": "mit-913-s19",
+      "title": "MIT 9.13 The Human Brain"
+    }
+  ],
+  "chat": {
+    "mit-6006-s20": [
+      {
+        "match": [
+          "quiz",
+          "test me",
+          "practice"
+        ],
+        "response": {
+          "reply": "Here are 2 questions on Lecture 1. Answer each one and press Check.",
+          "citations": [
+            {
+              "label": "Lecture 1, 12:05",
+              "url": "https://www.youtube.com/watch?v=ZA-tUyM_y7s",
+              "lesson_id": "lec01",
+              "start_sec": 725,
+              "page": null
+            },
+            {
+              "label": "Lecture 1 notes, p. 2",
+              "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/477c78e0af2df61fa205bcc6cb613ceb_MIT6_006S20_lec1.pdf",
+              "lesson_id": "lec01",
+              "start_sec": null,
+              "page": 2
+            }
+          ],
+          "quiz": {
+            "quiz_id": "q_6006_01",
+            "questions": [
+              {
+                "id": "q1",
+                "type": "mcq",
+                "prompt": "What does it mean for an algorithm to be correct?",
+                "choices": [
+                  "It runs fast on every input",
+                  "It gives the right output for every valid input",
+                  "It uses as little memory as possible",
+                  "It works on the examples from class"
+                ],
+                "citation_index": 0
+              },
+              {
+                "id": "q2",
+                "type": "short",
+                "prompt": "In one or two words: what do we call how an algorithm's running time grows as the input gets bigger?",
+                "citation_index": 1
+              }
+            ]
+          },
+          "flashcards": [],
+          "suggestions": [
+            "Explain why that answer is right",
+            "Give me a harder question",
+            "Make flashcards on this"
+          ]
+        }
+      },
+      {
+        "match": [
+          "flashcard",
+          "cards",
+          "review"
+        ],
+        "response": {
+          "reply": "Here are 3 flashcards from Lecture 1. Click a card to flip it.",
+          "citations": [
+            {
+              "label": "Lecture 1, 08:40",
+              "url": "https://www.youtube.com/watch?v=ZA-tUyM_y7s",
+              "lesson_id": "lec01",
+              "start_sec": 520,
+              "page": null
+            },
+            {
+              "label": "Lecture 1 notes, p. 3",
+              "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/477c78e0af2df61fa205bcc6cb613ceb_MIT6_006S20_lec1.pdf",
+              "lesson_id": "lec01",
+              "start_sec": null,
+              "page": 3
+            }
+          ],
+          "quiz": null,
+          "flashcards": [
+            {
+              "front": "What is an algorithm?",
+              "back": "A fixed procedure that maps each input of a problem to a correct output.",
+              "citation_index": 0
+            },
+            {
+              "front": "What does O(n) mean?",
+              "back": "The running time grows at most in proportion to the input size n (an upper bound).",
+              "citation_index": 1
+            },
+            {
+              "front": "Why prove correctness, not just test?",
+              "back": "Tests only check some inputs; a proof covers every valid input.",
+              "citation_index": 0
+            }
+          ],
+          "suggestions": [
+            "Quiz me on these",
+            "What does O(n) mean in plain words?",
+            "Show me where this is in the lecture"
+          ]
+        }
+      },
+      {
+        "match": [],
+        "response": {
+          "reply": "Good question! Lecture 1 says an **algorithm** is a procedure that solves a problem for *every* valid input. We judge it on two things:\n\n- **Correctness:** it gives the right output for every valid input\n- **Efficiency:** how its running time grows as the input gets bigger, written with notation like `O(n)`\n\nWant me to quiz you on this?",
+          "citations": [
+            {
+              "label": "Lecture 1, 04:32",
+              "url": "https://www.youtube.com/watch?v=ZA-tUyM_y7s",
+              "lesson_id": "lec01",
+              "start_sec": 272,
+              "page": null
+            },
+            {
+              "label": "Lecture 1 notes, p. 1",
+              "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/477c78e0af2df61fa205bcc6cb613ceb_MIT6_006S20_lec1.pdf",
+              "lesson_id": "lec01",
+              "start_sec": null,
+              "page": 1
+            }
+          ],
+          "quiz": null,
+          "flashcards": [],
+          "suggestions": [
+            "Quiz me on this",
+            "What's the difference between correct and efficient?",
+            "Make flashcards"
+          ]
+        }
+      }
+    ],
+    "mit-913-s19": [
+      {
+        "match": [
+          "quiz",
+          "test me",
+          "practice"
+        ],
+        "response": {
+          "reply": "Here's a quick question on Lecture 2.",
+          "citations": [
+            {
+              "label": "Lecture 2, 21:10",
+              "url": "https://archive.org/download/MIT9.13S19/MIT9_13S19_lec02_300k.mp4",
+              "lesson_id": "lec02",
+              "start_sec": 1270,
+              "page": null
+            }
+          ],
+          "quiz": {
+            "quiz_id": "q_913_02",
+            "questions": [
+              {
+                "id": "q1",
+                "type": "mcq",
+                "prompt": "Which structure sits in the medial temporal lobe and is key for forming new memories?",
+                "choices": [
+                  "Cerebellum",
+                  "Hippocampus",
+                  "Brain stem",
+                  "Corpus callosum"
+                ],
+                "citation_index": 0
+              }
+            ]
+          },
+          "flashcards": [],
+          "suggestions": [
+            "Where is the hippocampus?",
+            "Quiz me on another structure",
+            "Make flashcards"
+          ]
+        }
+      },
+      {
+        "match": [
+          "flashcard",
+          "cards",
+          "review"
+        ],
+        "response": {
+          "reply": "Two flashcards on the brain's major parts.",
+          "citations": [
+            {
+              "label": "Lecture 2 slides, p. 4",
+              "url": "https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/6d88ebb643b7b460f08ed5382a0b9898_MIT9_13S19_L02.pdf",
+              "lesson_id": "lec02",
+              "start_sec": null,
+              "page": 4
+            }
+          ],
+          "quiz": null,
+          "flashcards": [
+            {
+              "front": "Name the four major components of the brain from the lecture.",
+              "back": "1. Brain stem and cerebellum, 2. Limbic system, 3. White matter, 4. Cortex.",
+              "citation_index": 0
+            },
+            {
+              "front": "What is white matter made of?",
+              "back": "Bundles of axons (fibers) connecting brain regions.",
+              "citation_index": 0
+            }
+          ],
+          "suggestions": [
+            "Quiz me on these",
+            "What does the limbic system do?",
+            "Explain white matter"
+          ]
+        }
+      },
+      {
+        "match": [],
+        "response": {
+          "reply": "The lecture splits the brain into four major components:\n\n1. **Brain stem and cerebellum**\n2. **Limbic system**\n3. **White matter**\n4. **Cortex**\n\nThe hippocampus is part of the limbic system; it comes up around the 4:32 mark.",
+          "citations": [
+            {
+              "label": "Lecture 2, 04:32",
+              "url": "https://archive.org/download/MIT9.13S19/MIT9_13S19_lec02_300k.mp4",
+              "lesson_id": "lec02",
+              "start_sec": 272,
+              "page": null
+            },
+            {
+              "label": "Lecture 2 slides, p. 4",
+              "url": "https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/6d88ebb643b7b460f08ed5382a0b9898_MIT9_13S19_L02.pdf",
+              "lesson_id": "lec02",
+              "start_sec": null,
+              "page": 4
+            }
+          ],
+          "quiz": null,
+          "flashcards": [],
+          "suggestions": [
+            "Quiz me on brain structures",
+            "What does the cortex do?",
+            "Make flashcards"
+          ]
+        }
+      }
+    ]
+  },
+  "_answer_key_note": "In the real system the answer key stays on B's server. It lives here only so the fake /check_answer can respond.",
+  "answer_key": {
+    "q_6006_01": {
+      "q1": {
+        "accept": [
+          "It gives the right output for every valid input"
+        ],
+        "right": "Correct means the right output for every valid input, not just the examples.",
+        "wrong": "Think about what has to hold for every possible input, not just speed or the class examples."
+      },
+      "q2": {
+        "accept": [
+          "asymptotic",
+          "complexity",
+          "running time",
+          "efficiency",
+          "time complexity",
+          "growth rate",
+          "big o"
+        ],
+        "right": "That's the algorithm's efficiency (its asymptotic running time).",
+        "wrong": "That's not the term the lecture uses. Hint: it's what the O( ) notation describes."
+      }
+    },
+    "q_913_02": {
+      "q1": {
+        "accept": [
+          "Hippocampus"
+        ],
+        "right": "The hippocampus is in the medial temporal lobe.",
+        "wrong": "Hint: it's part of the limbic system and named after a seahorse."
+      }
+    }
+  }
+}
