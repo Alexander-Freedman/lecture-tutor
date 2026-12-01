@@ -70,7 +70,7 @@ example, "prefers long answers" is removed when "wants short answers" arrives.
 
 This costs one extra small LLM call, and only when a similar older memory exists. If the call fails, the new memory
 is still kept. On `mem0-platform` the call goes to OpenAI with `MEMORY_LLM_MODEL`, else `TUTOR_MODEL`, else
-`gpt-5-mini`.
+`gpt-5.4-mini`.
 
 ## Settings (.env)
 

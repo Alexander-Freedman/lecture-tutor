@@ -20,7 +20,7 @@ from tutor.memory import dispatch as memory_dispatch
 from . import tools as student
 from .prompts import SYSTEM_PROMPT
 
-DEFAULT_MODEL = "gpt-5-mini"  # override with TUTOR_MODEL in .env
+DEFAULT_MODEL = "gpt-5.4-mini"  # ~4-5s per answer vs ~17-29s for gpt-5-mini; override with TUTOR_MODEL
 
 
 def as_openai(tool: dict) -> dict:
@@ -46,6 +46,9 @@ class Tutor:
         self.client = client
         self.memory = memory or build_service()
         self.model = model or os.environ.get("TUTOR_MODEL") or DEFAULT_MODEL
+        # luna models only take tool calls with reasoning off; TUTOR_REASONING_EFFORT overrides for any model
+        effort = os.environ.get("TUTOR_REASONING_EFFORT") or ("none" if "luna" in self.model else "")
+        self.extra = {"reasoning_effort": effort} if effort else {}
         self.max_turns = int(os.environ.get("TUTOR_MAX_TURNS") or 12)
         self.quizzes = student.Quizzes()
         self.histories: dict[tuple[str, str], list] = {}
@@ -62,7 +65,7 @@ class Tutor:
 
         for _ in range(self.max_turns):
             msg = self.client.chat.completions.create(
-                model=self.model, messages=[system, *history], tools=TOOLS, max_completion_tokens=8000,
+                model=self.model, messages=[system, *history], tools=TOOLS, max_completion_tokens=8000, **self.extra,
             ).choices[0].message
             calls = msg.tool_calls or []
             entry = {"role": "assistant", "content": msg.content or ""}

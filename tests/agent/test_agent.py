@@ -129,3 +129,14 @@ def test_http_routes(make_tutor):
     assert http.post("/check_answer", json=check).json()["correct"] is False
     assert http.post("/check_answer", json={**check, "student_id": "eve"}).status_code == 404
     assert http.post("/chat", json={"student_id": "s1", "course_id": "nope", "message": "hi"}).status_code == 404
+
+
+def test_luna_models_get_reasoning_off(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("TUTOR_REASONING_EFFORT", raising=False)
+    t = Tutor(client=FakeOpenAI(text("hi")), memory=build_service("memory"), model="gpt-5.6-luna")
+    t.chat("s1", "mit-6006-s20", "hi")
+    assert t.client.calls[0]["reasoning_effort"] == "none"  # luna rejects tool calls otherwise
+    plain = Tutor(client=FakeOpenAI(text("hi")), memory=build_service("memory"), model="gpt-5.4-mini")
+    plain.chat("s1", "mit-6006-s20", "hi")
+    assert "reasoning_effort" not in plain.client.calls[0]

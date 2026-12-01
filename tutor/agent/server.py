@@ -173,6 +173,11 @@ async def pick_student(request: Request):
     if not student_id:
         return HTMLResponse(site.students_page(tutor().memory.chats.students(), None,
                                                "Use at least one letter or number."), status_code=400)
+    if not form.get("student_id"):  # a new name: register it so /admin lists them before they chat
+        try:
+            tutor().memory.chats.register(student_id)
+        except Exception as e:  # noqa: BLE001  they can still chat; they appear after their first message
+            log({"student": student_id, "error": f"registering student: {e}"})
     resp = RedirectResponse("/", status_code=303)
     _set_cookie(resp, request, site.STUDENT_COOKIE, student_id, http_only=False)  # the page reads it
     return resp
