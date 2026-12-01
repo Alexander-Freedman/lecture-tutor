@@ -31,6 +31,7 @@ def check_chunk(rec, material):
         doc = next(s for s in material["sources"] if s["type"] == src["type"])
         assert isinstance(src["page"], int) and 1 <= src["page"] <= doc["pages"]
         assert src["start_sec"] is None and src["end_sec"] is None
+        assert src["url"].endswith(".pdf")  # the file itself, so a page link can open at that page
 
 
 def test_list_courses():

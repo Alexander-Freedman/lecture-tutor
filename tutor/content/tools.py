@@ -61,11 +61,16 @@ CONTENT_TOOL_NAMES = {t["name"] for t in CONTENT_TOOLS}
 
 
 def citation(chunk: dict) -> dict:
-    """The README's chat-response citation object for one chunk (what Mentee C renders)."""
+    """The README's chat-response citation object for one chunk (what Mentee C renders).
+
+    `url` already points at the spot: the video at `#t=<start_sec>`, or the PDF at `#page=<page>`.
+    """
     src = chunk["source"]
     url = src["url"]
     if src["type"] == "video" and src["start_sec"] is not None:
         url = f"{url}#t={src['start_sec']}"
+    elif src["page"] is not None and url.lower().endswith(".pdf"):
+        url = f"{url}#page={src['page']}"  # browsers' PDF viewers open at that page
     return {
         "label": src["label"],
         "url": url,

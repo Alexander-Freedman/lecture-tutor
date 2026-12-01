@@ -27,13 +27,15 @@ What the model sees from a search:
 NANCY KANWISHER: Well, so long-term memory means-- it's a vague term. ...
 ```
 
-To build the chat response's `citations` list (contract 2), call the functions directly and use `citation()`:
+To build the chat response's `citations` list (contract 2), call the functions directly and use `citation()`.
+Its `url` already points at the spot: videos at `#t=<seconds>`, notes and slides at the PDF's `#page=<n>`.
 
 ```python
 from tutor.content import search_course_content
+
 hits = search_course_content(course_id, "area MT", k=5)
 citations = [citation(h) for h in hits]
-# a slide: {"label": "Lecture 2 slides, p.17", "url": "<OCW lecture page>", "lesson_id": "lec02",
+# a slide: {"label": "Lecture 2 slides, p.17", "url": "...MIT9_13S19_L02.pdf#page=17", "lesson_id": "lec02",
 #           "start_sec": None, "page": 17}
 # a video: {"label": "Lecture 2, 23:47", "url": "...lec02_300k.mp4#t=1427", "lesson_id": "lec02",
 #           "start_sec": 1427, "page": None}
@@ -78,8 +80,8 @@ Per lesson in `data/courses/<course_id>/<lesson_id>/`:
 
 | File | |
 |---|---|
-| `lesson.json` | hand-written: titles, links, YouTube id, which file is what |
-| `transcript.pdf`, `notes.pdf` / `slides.pdf` | from the OCW lecture page |
+| `lesson.json` | hand-written: titles, links (each document's direct OCW PDF url), YouTube id, which file is what |
+| `transcript.pdf`, `notes.pdf` / `slides.pdf` | from OCW (byte-identical to the PDFs the citation links open) |
 | `captions.en.vtt` | the video's uploaded English captions (timed) |
 | `chunks.jsonl` | generated: one passage per line |
 | `material.json` | generated: what `get_material` returns |

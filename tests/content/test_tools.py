@@ -42,6 +42,9 @@ def test_citation_shape():
     assert video["url"].endswith(f"#t={video['start_sec']}") and video["page"] is None
     slide = citation(get_chunk("mit-913-s19:lec02:0070"))
     assert slide["page"] and slide["start_sec"] is None and "#t=" not in slide["url"]
+    assert slide["url"].endswith(f".pdf#page={slide['page']}")  # opens the PDF at that page
+    notes = citation(get_chunk("mit-6006-s20:lec01:0042"))
+    assert notes["url"].endswith(f".pdf#page={notes['page']}")
 
 
 def test_unknown_tool():
