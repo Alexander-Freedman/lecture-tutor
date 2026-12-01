@@ -25,3 +25,6 @@ Thumbs.db
 *.mp4
 *.mkv
 *.webm
+
+# student memory store
+data/memory/
