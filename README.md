@@ -223,11 +223,13 @@ To put it on a public address, run a Cloudflare Tunnel next to the server (once:
 sends `<hostname>` to `http://localhost:8000`):
 
 ```
-python -m tutor.agent serve
-cloudflared tunnel --config ~/.cloudflared/<name>.yml run <name>
+scripts/demo.sh <name> https://<hostname>
 ```
 
-The site is up only while both run on that machine.
+It starts the server and the tunnel, checks the public `/healthz` every 20 seconds, and restarts whichever stopped
+answering, for example after the laptop sleeps or the network changes. The site is up only while that machine is
+awake. Logs go to `logs/server.log` and `logs/tunnel.log`. Add `protocol: http2` to the tunnel config if its
+connections keep dropping on WSL.
 
 ## Tests
 
