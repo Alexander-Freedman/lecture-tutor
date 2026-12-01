@@ -150,6 +150,12 @@ def logout():
     return resp
 
 
+@app.get("/healthz")
+def healthz():
+    """open without the password, for uptime checks and scripts/demo.sh"""
+    return {"ok": True}
+
+
 @app.get("/favicon.svg")
 def favicon():
     return Response(site.FAVICON, media_type="image/svg+xml")

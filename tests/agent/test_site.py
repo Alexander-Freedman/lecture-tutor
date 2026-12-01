@@ -40,6 +40,11 @@ def test_password_guards_pages_and_api(client, monkeypatch):
     assert client.get("/login").status_code == 200
 
 
+def test_health_check_needs_no_password(client, monkeypatch):
+    monkeypatch.setenv("SITE_PASSWORD", "CipherDemo111")
+    assert client.get("/healthz").json() == {"ok": True}
+
+
 def test_login(client, monkeypatch):
     monkeypatch.setenv("SITE_PASSWORD", "CipherDemo111")
     monkeypatch.setattr(site.time, "sleep", lambda s: None)

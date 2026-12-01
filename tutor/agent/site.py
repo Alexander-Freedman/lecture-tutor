@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 
 AUTH_COOKIE, STUDENT_COOKIE = "tutor_auth", "tutor_student"
-OPEN_PATHS = {"/login", "/favicon.svg"}
+OPEN_PATHS = {"/login", "/favicon.svg", "/healthz"}
 
 
 def password() -> str:
