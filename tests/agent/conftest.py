@@ -6,7 +6,7 @@ import pytest
 REPO_DATA = Path(__file__).resolve().parents[2] / "data" / "courses"
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="module", autouse=True)  # module scope: the env changes end with these tests
 def course_data(tmp_path_factory):
     """search a copy of the lesson files so tests never write into data/"""
     dest = tmp_path_factory.mktemp("courses")
