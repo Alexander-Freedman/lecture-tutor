@@ -1,8 +1,9 @@
-"""Per-course search store: SQLite FTS5 (BM25) index built from each lesson's chunks.jsonl.
+"""Per-course search store, built from each lesson's chunks.jsonl.
 
-Only the standard library is used here, so the agent can search without the build tools.
+Keyword search is SQLite FTS5 (BM25, standard library only). If fastembed is installed, the
+index also holds one meaning vector per chunk (see vectors.py) and both rankings are merged.
 The index (`data/courses/<course_id>/store.sqlite`, git-ignored) is rebuilt automatically
-whenever a lesson's chunks.jsonl changes.
+whenever a lesson's chunks.jsonl changes or vectors are switched on/off.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ import os
 import re
 import sqlite3
 from pathlib import Path
+
+from tutor.content import vectors
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _STOPWORDS = frozenset(
@@ -61,6 +64,9 @@ _STOPWORDS = frozenset(
     ]
 )
 MAX_K = 50
+CANDIDATES = 50  # how deep each ranking goes before merging
+RRF_K = 60  # standard reciprocal-rank-fusion constant
+KEYWORD_WEIGHT = 0.5
 
 
 def data_root() -> Path:
@@ -95,6 +101,8 @@ def _signature(course_id: str) -> str:
     for d in lesson_dirs(course_id):
         st = (d / "chunks.jsonl").stat()
         parts.append(f"{d.name}:{st.st_mtime_ns}:{st.st_size}")
+    # switching vectors on/off (or the model) rebuilds the index
+    parts.append(f"vectors:{vectors.model_name() if vectors.enabled() else 'off'}")
     return "|".join(parts)
 
 
@@ -126,6 +134,11 @@ def _build_index(course_id: str, db_path: Path, signature: str) -> None:
                     ),
                 )
         con.execute("INSERT INTO fts (rowid, text) SELECT id, text FROM chunks")
+        if vectors.enabled():
+            con.execute("CREATE TABLE vecs (id INTEGER PRIMARY KEY, vec BLOB)")
+            rows = con.execute("SELECT id, text FROM chunks ORDER BY id").fetchall()
+            blobs = vectors.embed_passages([text for _, text in rows])
+            con.executemany("INSERT INTO vecs VALUES (?, ?)", [(i, b) for (i, _), b in zip(rows, blobs, strict=True)])
         con.execute("INSERT INTO meta VALUES ('signature', ?)", (signature,))
         con.commit()
     finally:
@@ -172,33 +185,56 @@ def search(
     lesson_id: str | None = None,
     types: list[str] | None = None,
 ) -> list[dict]:
+    """Keyword (BM25) ranking, merged with meaning-based ranking when vectors are on.
+
+    The two rankings are merged by reciprocal rank fusion, keywords at half weight (best of the
+    variants tried on 20 hand-checked questions). `score` is relative: 1.0 = the top hit.
+    """
     match = fts_query(query or "")
     if match is None:
         return []
     con = connect(course_id)
     if con is None:
         return []
-    sql = "SELECT c.record, bm25(fts) AS rank FROM fts JOIN chunks c ON c.id = fts.rowid WHERE fts MATCH ?"
-    args: list = [match]
+    k = max(1, min(int(k), MAX_K))
+    where, args = "", []
     if lesson_id is not None:
-        sql += " AND c.lesson_id = ?"
+        where += " AND c.lesson_id = ?"
         args.append(lesson_id)
     if types:
-        sql += f" AND c.type IN ({','.join('?' * len(types))})"
+        where += f" AND c.type IN ({','.join('?' * len(types))})"
         args.extend(types)
-    sql += " ORDER BY rank LIMIT ?"
-    args.append(max(1, min(int(k), MAX_K)))
     try:
-        rows = con.execute(sql, args).fetchall()
+        keyword_ids = [
+            row[0]
+            for row in con.execute(
+                "SELECT c.id FROM fts JOIN chunks c ON c.id = fts.rowid "
+                f"WHERE fts MATCH ?{where} ORDER BY bm25(fts) LIMIT ?",
+                [match, *args, CANDIDATES],
+            )
+        ]
+        meaning_ids = []
+        has_vecs = con.execute("SELECT 1 FROM sqlite_master WHERE name = 'vecs'").fetchone()
+        if has_vecs and vectors.enabled():
+            rows = con.execute(f"SELECT v.id, v.vec FROM vecs v JOIN chunks c ON c.id = v.id WHERE 1=1{where}", args)
+            meaning_ids = vectors.rank(query, rows.fetchall(), CANDIDATES)
+        fused: dict[int, float] = {}
+        for ids, weight in ((keyword_ids, KEYWORD_WEIGHT), (meaning_ids, 1.0)):
+            for position, row_id in enumerate(ids, start=1):
+                fused[row_id] = fused.get(row_id, 0.0) + weight / (RRF_K + position)
+        top = sorted(fused, key=lambda i: -fused[i])[:k]
+        if not top:
+            return []
+        records = dict(
+            con.execute(f"SELECT id, record FROM chunks WHERE id IN ({','.join('?' * len(top))})", top).fetchall()
+        )
     finally:
         con.close()
-    if not rows:
-        return []
-    best = -rows[0][1] or 1.0  # bm25() is negative; more negative = better
+    best = fused[top[0]]
     results = []
-    for record, rank in rows:
-        rec = json.loads(record)
-        rec["score"] = round(max(0.0, -rank / best), 3)
+    for row_id in top:
+        rec = json.loads(records[row_id])
+        rec["score"] = round(fused[row_id] / best, 3)
         results.append(rec)
     return results
 

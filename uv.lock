@@ -646,6 +646,7 @@ dependencies = [
 
 [package.optional-dependencies]
 content = [
+    { name = "fastembed" },
     { name = "pypdf" },
 ]
 memory = [
@@ -663,6 +664,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'memory'", specifier = ">=0.69.0" },
+    { name = "fastembed", marker = "extra == 'content'", specifier = ">=0.3.1" },
     { name = "fastembed", marker = "extra == 'memory'", specifier = ">=0.3.1" },
     { name = "mem0ai", marker = "extra == 'memory'", specifier = ">=2.2,<3" },
     { name = "pypdf", marker = "extra == 'content'", specifier = ">=5" },

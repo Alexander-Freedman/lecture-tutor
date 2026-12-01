@@ -7,7 +7,8 @@ Contract 1 (see README): every search result is
      "score"}
 
 with `start_sec`/`end_sec` set for "video" chunks and `page` set for "pdf"/"slide" chunks.
-Only the standard library is needed at query time.
+Search needs only the standard library; with fastembed installed it also matches by meaning.
+For the agent loop, use CONTENT_TOOLS + dispatch from tutor.content.tools (see README.md here).
 """
 
 from __future__ import annotations
