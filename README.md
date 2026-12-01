@@ -63,7 +63,8 @@ You need Python 3.11+, git and an OpenAI API key. Commands below are for Windows
 Copy `.env.example` to `.env`. Keys:
 
 - `OPENAI_API_KEY`: the tutor, and memory extraction with the default settings
-- `TUTOR_MODEL`: the tutor's model (blank = `gpt-5-mini`)
+- `TUTOR_MODEL`: the tutor's model (blank = `gpt-5.4-mini`; Luna models such as `gpt-5.6-luna` also work)
+- `TUTOR_REASONING_EFFORT`: optional; Luna models get `none` automatically
 - `TUTOR_MAX_TURNS`: tool rounds per message (blank = 12; `.env.example` sets 50)
 - `MEMORY_BACKEND`: `memory` (default), `mem0` or `mem0-platform`
 - `MEMORY_LLM_PROVIDER`, `MEMORY_LLM_MODEL`, `MEMORY_HOME`: memory settings, see the memory README

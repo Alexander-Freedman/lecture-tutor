@@ -46,7 +46,8 @@ accepted phrase), records the result in memory progress, and only works for the 
 
 ## Settings (.env)
 
-- `TUTOR_MODEL`: default `gpt-5-mini`
+- `TUTOR_MODEL`: default `gpt-5.4-mini`
+- `TUTOR_REASONING_EFFORT`: optional, passed to the model; Luna models get `none`, since they reject tool calls otherwise
 - `TUTOR_MAX_TURNS`: tool rounds per message, default 12
 - `TUTOR_WEB_ORIGINS`: other addresses allowed to call the server, default `http://localhost:8765,http://127.0.0.1:8765`
 - `SITE_PASSWORD`: when set, every page and endpoint needs a login first

@@ -237,6 +237,7 @@ class Mem0Backend:
 # ---------------------------------------------------------------------------------------------------------------
 PROGRESS = "progress"  # metadata kind of quiz progress records (tutor/memory/progress.py), never shown as memories
 CHAT = "chat"          # metadata kind of chat transcripts (tutor/memory/chats.py), never shown as memories
+STUDENT = "student"    # metadata kind of the record that registers a new student, never shown as memories
 EVENT_TIMEOUT = 20.0   # seconds to wait for the platform to finish extracting
 
 
@@ -323,7 +324,7 @@ class Mem0PlatformBackend(Mem0Backend):
     @staticmethod
     def _filters(student_id: str, course_id: str | None) -> dict:
         parts: list[dict] = [{"user_id": student_id}, {"metadata": {"kind": {"ne": PROGRESS}}},
-                             {"metadata": {"kind": {"ne": CHAT}}}]
+                             {"metadata": {"kind": {"ne": CHAT}}}, {"metadata": {"kind": {"ne": STUDENT}}}]
         if course_id is not None:
             parts.append({"OR": [{"metadata": {"course_id": course_id}}, {"metadata": {"course_id": GENERAL}}]})
         return {"AND": parts}

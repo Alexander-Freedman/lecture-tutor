@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from .backends import CHAT
+from .backends import CHAT, STUDENT
 
 _PREFIX, _JOIN = "Student: ", "\nTutor: "
 
@@ -34,6 +34,9 @@ class InMemoryChats:
 
     def get(self, student_id, course_id=None):
         return _keep(self._turns.get(student_id, []), course_id)
+
+    def register(self, student_id):
+        self._turns.setdefault(student_id, [])
 
     def students(self):
         return sorted(self._turns)
@@ -60,7 +63,13 @@ class JsonlChats:
             f.write(json.dumps(row) + "\n")
 
     def get(self, student_id, course_id=None):
-        return _keep([r for r in self._all() if r["student_id"] == student_id], course_id)
+        return _keep([r for r in self._all() if r["student_id"] == student_id and "message" in r], course_id)
+
+    def register(self, student_id):
+        if student_id not in self.students():
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            with self._lock, self._path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"student_id": student_id, "joined": time.time()}) + "\n")
 
     def students(self):
         return sorted({r["student_id"] for r in self._all()})
@@ -101,9 +110,21 @@ class Mem0Chats:
             message, _, reply = body.partition(_JOIN)
         return _turn(meta.get("course_id", ""), message, reply, float(meta.get("at") or 0))
 
+    def register(self, student_id):
+        """a new student shows up in the picker and /admin before their first message"""
+        if not self._m.get_all(filters={"user_id": student_id}, page_size=1).get("results"):
+            self._m.add(f"Student {student_id} joined", user_id=student_id, infer=False,
+                        metadata={"kind": STUDENT, "at": time.time()})
+
     def students(self):
-        res = self._m.users()
-        return sorted(u["name"] for u in res.get("results", []) if u.get("type") == "user" and u.get("name"))
+        """every student with any record. mem0's users() list lags behind by minutes, so ask the records"""
+        names, page = set(), 1
+        while True:
+            res = self._m.get_all(filters={"user_id": "*"}, page=page, page_size=1000)
+            names |= {r["user_id"] for r in res.get("results", []) if r.get("user_id")}
+            if not res.get("next"):
+                return sorted(names)
+            page += 1
 
     def forget_student(self, student_id):
         rows = self._m.get_all(filters={"AND": [{"user_id": student_id}, {"metadata": {"kind": CHAT}}]},

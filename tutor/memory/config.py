@@ -40,7 +40,7 @@ def mem0_platform_key() -> str:
 def memory_llm_model() -> str:
     """openai model for our own memory llm calls (reconcile on mem0-platform)"""
     return ((os.environ.get("MEMORY_LLM_MODEL") or "").strip() or (os.environ.get("TUTOR_MODEL") or "").strip()
-            or "gpt-5-mini")
+            or "gpt-5.4-mini")
 
 
 def mem0_config() -> dict:

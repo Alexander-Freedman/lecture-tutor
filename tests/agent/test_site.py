@@ -115,12 +115,12 @@ class FakeClient:
         self.rows.append({"id": str(len(self.rows)), "memory": text.rstrip(), "user_id": user_id,
                           "metadata": {k: str(v) for k, v in metadata.items()}})  # mem0 hands numbers back as text
 
-    def get_all(self, filters, page_size):
-        uid = filters["AND"][0]["user_id"]
-        return {"results": [r for r in self.rows if r["user_id"] == uid]}
-
-    def users(self):
-        return {"results": [{"name": "maria", "type": "user"}, {"name": "bot", "type": "agent"}]}
+    def get_all(self, filters, page_size, page=1):
+        parts = filters.get("AND", [filters])
+        uid = parts[0]["user_id"]
+        kind = next((p["metadata"]["kind"] for p in parts[1:] if "kind" in p.get("metadata", {})), None)
+        rows = [r for r in self.rows if uid in ("*", r["user_id"]) and kind in (None, r["metadata"].get("kind"))]
+        return {"results": rows[:page_size], "next": None}
 
 
 def test_mem0_chats_round_trip_any_text():
@@ -131,3 +131,19 @@ def test_mem0_chats_round_trip_any_text():
     turns = chats.get("maria")
     assert [(t["message"], t["reply"]) for t in turns] == [(tricky, "**answer**"), ("second", "two")]
     assert chats.students() == ["maria"]
+
+
+def test_mem0_new_student_is_listed_before_chatting_and_has_no_turns():
+    chats = Mem0Chats(FakeClient())
+    chats.register("alex")
+    chats.register("alex")  # picking the same name again adds nothing
+    assert chats.students() == ["alex"]
+    assert chats.get("alex") == []  # the marker is not a chat turn
+    assert len(chats._m.rows) == 1 and chats._m.rows[0]["metadata"]["kind"] == "student"
+
+
+def test_new_student_shows_in_admin_before_chatting(client, monkeypatch):
+    signed_in(client, monkeypatch)
+    client.post("/students", data={"name": "Alex"})
+    assert "/admin/students/alex" in client.get("/admin").text
+    assert "alex" in client.get("/students").text
