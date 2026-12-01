@@ -64,6 +64,12 @@ python -m tutor.memory demo --backend mem0     # real mem0 (first run downloads 
 pytest tests/test_memory.py
 ```
 
+## See what it remembers
+
+With the chat server running (`python -m tutor.agent serve`), open
+**http://localhost:8000/memory/view?student_id=s123** (the page's test student is `s123`). It lists every memory
+(and which courses it applies to) plus quiz progress per course. JSON version: `/memory?student_id=s123`.
+
 ## Privacy
 
 `service.forget_student(student_id)` deletes a student's memories and progress. If real students use this, check

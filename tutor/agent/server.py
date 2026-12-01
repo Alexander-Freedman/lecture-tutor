@@ -7,7 +7,10 @@ import os
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+
+from tutor.memory.view import render_html, snapshot
 
 from . import tools
 from .loop import Tutor, log
@@ -77,3 +80,19 @@ def check_answer(body: AnswerIn):
 def feedback(body: FeedbackIn):
     log({"student": body.student_id, "course": body.course_id, "message_id": body.message_id, "rating": body.rating})
     return {"ok": True}
+
+
+# what the tutor remembers about a student (tutor/memory/view.py). open /memory/view?student_id=s123 in a browser.
+def _memory_snapshot(student_id: str) -> dict:
+    return snapshot(tutor().memory, student_id, [c["course_id"] for c in tools.courses()])
+
+
+@app.get("/memory")
+def memory(student_id: str):
+    return _memory_snapshot(student_id)
+
+
+@app.get("/memory/view", response_class=HTMLResponse)
+def memory_view(student_id: str = "s123"):
+    titles = {c["course_id"]: c["title"] for c in tools.courses()}
+    return render_html(_memory_snapshot(student_id), titles)

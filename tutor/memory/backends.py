@@ -26,6 +26,9 @@ Keep:
 - misconceptions or recurring confusions about specific concepts, phrased with the concept name
 - goals (an upcoming exam, a topic they want to master)
 Do not keep:
+- what happened in this session: what the student asked for (a quiz, flashcards, an explanation) or what the
+  assistant did. "User requested a quiz on X" and "Assistant created flashcards" are NOT memories;
+  "User has an exam on X next week" is. If the messages contain nothing lasting about the student, keep nothing.
 - the lecture content itself or the tutor's explanations
 - quiz questions, answers, or scores (those are tracked elsewhere)
 - labels like "visual learner" or "auditory learner"; record the concrete request instead

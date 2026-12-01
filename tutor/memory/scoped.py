@@ -26,9 +26,11 @@ class StudentMemory:
         return self._backend.search(self.student_id, query, k, self.course_id)
 
     def remember_turn(self, user_message: str, assistant_message: str) -> list[MemoryItem]:
-        """after each exchange: let mem0 pull out anything worth keeping"""
-        messages = [{"role": "user", "content": user_message},
-                    {"role": "assistant", "content": assistant_message}]
+        """after each exchange: let mem0 pull out anything worth keeping about the student.
+        only the student's own words go to mem0: with the reply included it saved things like
+        "Assistant created flashcards", which say nothing about the student. (assistant_message is kept in the
+        signature so callers don't change.)"""
+        messages = [{"role": "user", "content": user_message}]
         return self._backend.add_conversation(self.student_id, self.course_id, messages)
 
     def save_note(self, text: str, kind: str = "preference", this_course_only: bool = False) -> MemoryItem:
