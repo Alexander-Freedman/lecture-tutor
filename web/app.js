@@ -81,7 +81,8 @@ function formatTime(sec) {
 
 // open the video at that second or the pdf at that page
 function openSource(c) {
-  const youtube = c.url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/)?.[1];
+  const url = c.url.split("#")[0]; // the server may already add #t=; we add our own
+  const youtube = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/)?.[1];
   const sec = c.start_sec;
   let view, openUrl;
 
@@ -93,10 +94,10 @@ function openSource(c) {
     });
     openUrl = `https://www.youtube.com/watch?v=${youtube}&t=${sec || 0}s`;
   } else if (sec != null) {
-    openUrl = `${c.url}#t=${sec}`; // #t= starts at that second
+    openUrl = `${url}#t=${sec}`; // #t= starts at that second
     view = h("video", { src: openUrl, controls: true, autoplay: true });
   } else {
-    openUrl = c.page ? `${c.url}#page=${c.page}` : c.url;
+    openUrl = c.page ? `${url}#page=${c.page}` : url;
     // other sites block embedding their pdfs, so only embed our own
     const ours = new URL(c.url, location.href).origin === location.origin;
     view = ours
