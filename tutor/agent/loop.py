@@ -1,4 +1,4 @@
-"""the tutor: claude tool-use loop + memory + course search, shaped into readme contract 2
+"""the tutor: openai tool-calling loop + memory + course search, shaped into readme contract 2
 
     tutor = Tutor()
     tutor.chat("s123", "mit-6006-s20", "quiz me on big o")      # -> {reply, citations, quiz, flashcards, ...}
@@ -20,8 +20,16 @@ from tutor.memory import dispatch as memory_dispatch
 from . import tools as student
 from .prompts import SYSTEM_PROMPT
 
-DEFAULT_MODEL = "claude-opus-5-5"
-TOOLS = CONTENT_TOOLS + MEMORY_TOOLS + student.STUDENT_TOOLS
+DEFAULT_MODEL = "gpt-5-mini"  # override with TUTOR_MODEL in .env
+
+
+def as_openai(tool: dict) -> dict:
+    """the team's tool lists use {name, description, input_schema}; openai wants this shape"""
+    return {"type": "function", "function": {"name": tool["name"], "description": tool["description"],
+                                             "parameters": tool["input_schema"]}}
+
+
+TOOLS = [as_openai(t) for t in CONTENT_TOOLS + MEMORY_TOOLS + student.STUDENT_TOOLS]
 SUGGESTIONS = ["Explain that with an example", "Quiz me on this", "Make flashcards"]
 LOG = Path("logs") / "chats.jsonl"
 
@@ -31,9 +39,9 @@ class Tutor:
 
     def __init__(self, client=None, memory=None, model=None):
         if client is None:
-            import anthropic
+            import openai
 
-            client = anthropic.Anthropic()
+            client = openai.OpenAI()  # reads OPENAI_API_KEY
         self.client = client
         self.memory = memory or build_service()
         self.model = model or os.environ.get("TUTOR_MODEL") or DEFAULT_MODEL
@@ -45,35 +53,29 @@ class Tutor:
         mem = self.memory.session(student_id, course_id)  # locked to this student + course
         history = self.histories.setdefault((student_id, course_id), [])
         history.append({"role": "user", "content": message})
-        system = [
-            {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}},
-            {"type": "text", "text": "What we know about this student:\n" + mem.context_block(message)},
-        ]
-        turn = {"pool": {}, "quiz": None, "cards": [], "tools": []}  # what this message produced
+        system = {"role": "system",
+                  "content": f"{SYSTEM_PROMPT}\nWhat we know about this student:\n{mem.context_block(message)}"}
+        turn = {"pool": {}, "quiz": None, "cards": [], "open": None, "tools": []}  # what this message produced
 
         for _ in range(self.max_turns):
-            response = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=16000,
-                system=system,
-                tools=TOOLS,
-                messages=history,
-                output_config={"effort": "medium"},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",  # if a safety check declines, retry on a fallback model
-            )
-            history.append({"role": "assistant", "content": response.content})
-            if response.stop_reason != "tool_use":
+            msg = self.client.chat.completions.create(
+                model=self.model, messages=[system, *history], tools=TOOLS, max_completion_tokens=8000,
+            ).choices[0].message
+            calls = msg.tool_calls or []
+            entry = {"role": "assistant", "content": msg.content or ""}
+            if calls:
+                entry["tool_calls"] = [{"id": c.id, "type": "function",
+                                        "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                                       for c in calls]
+            history.append(entry)
+            if not calls:
                 break
-            results = [self._run(b, student_id, course_id, mem, turn) for b in response.content if b.type == "tool_use"]
-            history.append({"role": "user", "content": results})  # all results in one message
+            history += [self._run(c, student_id, course_id, mem, turn) for c in calls]  # one tool message per call
         else:
-            response = None
+            msg = None
 
-        reply = "".join(b.text for b in response.content if b.type == "text").strip() if response else ""
-        if not response:
-            reply = "Sorry, that took too many steps. Could you ask in a simpler way?"
-        elif response.stop_reason == "refusal":
+        reply = (msg.content or "").strip() if msg else "Sorry, that took too many steps. Could you ask more simply?"
+        if msg and msg.refusal:
             reply = "Sorry, I can't help with that one."
         if reply:
             mem.remember_turn(message, reply)
@@ -95,11 +97,12 @@ class Tutor:
             "citations": [q["citation"]] if q.get("citation") else [],
         }
 
-    def _run(self, block, student_id: str, course_id: str, mem, turn: dict) -> dict:
-        """run one tool call; errors go back to claude as text so it can recover"""
-        name, args = block.name, block.input
+    def _run(self, call, student_id: str, course_id: str, mem, turn: dict) -> dict:
+        """run one tool call; errors go back to the model as text so it can recover"""
+        name = call.function.name
         turn["tools"].append(name)
         try:
+            args = json.loads(call.function.arguments or "{}")
             if name in CONTENT_TOOL_NAMES:
                 text = content_dispatch(name, args, course_id)
                 if name == "search_course_content":  # keep the hits so the reply can cite them
@@ -114,17 +117,24 @@ class Tutor:
             elif name == "create_flashcards":
                 turn["cards"] = args["cards"]
                 text = f"showing the student {len(args['cards'])} flashcards"
+            elif name == "show_video":
+                cite = student.video_citation(course_id, args.get("lesson_id"), args.get("start_sec"))
+                if cite:
+                    turn["open"] = cite
+                    turn["pool"][cite["label"]] = cite
+                text = f"opened {cite['label']} on the student's screen" if cite else "no video for that lesson"
             else:
                 text = student.dispatch(name, args, course_id)
-            return {"type": "tool_result", "tool_use_id": block.id, "content": text}
         except Exception as e:  # noqa: BLE001
-            return {"type": "tool_result", "tool_use_id": block.id, "content": f"{type(e).__name__}: {e}",
-                    "is_error": True}
+            text = f"error: {type(e).__name__}: {e}"
+        return {"role": "tool", "tool_call_id": call.id, "content": text}
 
     def _shape(self, reply: str, turn: dict, student_id: str, course_id: str) -> dict:
         """build the response the page expects (readme contract 2)"""
         pool = turn["pool"]
         labels = [label for label in pool if label in reply]
+        if turn["open"] and turn["open"]["label"] not in labels:
+            labels.insert(0, turn["open"]["label"])
         for item in (turn["quiz"] or []) + turn["cards"]:
             label = item.get("citation_label")
             if label in pool and label not in labels:
@@ -147,6 +157,7 @@ class Tutor:
         cards = [{"front": c["front"], "back": c["back"], "citation_index": index.get(c.get("citation_label"))}
                  for c in turn["cards"]]
         return {"reply": reply, "citations": citations, "quiz": quiz, "flashcards": cards,
+                "open": turn["open"],  # a citation the page opens right away (show_video)
                 "suggestions": SUGGESTIONS, "message_id": f"m_{uuid.uuid4().hex[:10]}"}
 
 

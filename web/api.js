@@ -54,7 +54,7 @@ async function request(method, path, body) {
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error(`Server error ${res.status}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `server error ${res.status}`);
   return res.json();
 }
 
