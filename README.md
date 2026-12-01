@@ -7,8 +7,86 @@ It remembers each student's preferences across sessions. It runs standalone firs
 Research project in Prof. Ashish Aggarwal's Computational Reasoning Group (University of Florida).
 Team: Alex Freedman, Luana Kunzler Maldaner, Alfred Navarro. Mentor: Matheus Kunzler Maldaner.
 
-> **Status: planning.** Three parts, built **independently** by three people. The parts only meet at the two
-> [contracts](#contracts), which we agree on day one so nobody blocks anybody.
+> **Status: working MVP.** All parts are on `main` and connected: the page talks to the chat server, which searches
+> the course content and uses student memory. See [Run it yourself](#run-it-yourself).
+
+| Part | Who | Folder | Guide |
+|---|---|---|---|
+| Content pipeline (course search, "context") | **Alfred Navarro** | `tutor/content/` | [README](tutor/content/README.md) |
+| Student memory | **Alex Freedman** | `tutor/memory/` | [README](tutor/memory/README.md) |
+| Chat page (UI) | **Luana Kunzler Maldaner** | `web/` | [README](web/README.md) |
+| Agent backend (tutor loop + chat server) | **Luana Kunzler Maldaner** (built with the page) | `tutor/agent/` | [README](tutor/agent/README.md) |
+
+---
+
+## Run it yourself
+
+You need **Python 3.11+**, **git**, and an **OpenAI API key** (the tutor runs on OpenAI). Commands are for Windows
+PowerShell; on Mac/Linux use `source .venv/bin/activate` instead of the `Activate.ps1` line.
+
+**1. Get the code and install (once)**
+
+```powershell
+git clone https://github.com/Alexander-Freedman/lecture-tutor.git
+cd lecture-tutor
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[agent,memory,content]"
+```
+
+(With `uv`: `uv sync --extra agent --extra memory --extra content`.) The first search downloads a small local
+embedding model (~130 MB), once.
+
+**2. Add your key**
+
+```powershell
+copy .env.example .env
+```
+
+Open `.env` and set `OPENAI_API_KEY=...`. Leave the rest as is for a first run. `.env` is git-ignored: never commit it.
+
+**3. Try the tutor in the terminal (quickest check)**
+
+```powershell
+python -m tutor.agent chat mit-6006-s20      # or: mit-913-s19
+```
+
+Ask a question, then "quiz me" or "make flashcards". Answers should cite the lecture (timestamp or page).
+
+**4. Run the full app (server + page): two terminals, both inside the repo with the venv active**
+
+```powershell
+# terminal 1: the chat server
+python -m tutor.agent serve                  # http://localhost:8000
+```
+
+```powershell
+# terminal 2: the page
+python -m http.server 8765 --directory web   # open http://localhost:8765
+```
+
+Then in `web/api.js` change `const API_BASE = null;` to `const API_BASE = "http://localhost:8000";` and reload the
+page. With `API_BASE = null` the page runs on fake replies (no server, no key needed), which is handy for UI work.
+Don't commit that change to `api.js`.
+
+**5. Optional: real long-term memory.** By default memory is in-process (forgotten when the server stops). For Mem0,
+set `MEMORY_BACKEND=mem0` in `.env` (uses the same OpenAI key; stored under `data/memory/`, git-ignored). Quick check:
+`python -m tutor.memory demo --backend mem0`.
+
+**Run the tests:** `pip install pytest httpx`, then `pytest`.
+Known issue: run all together, 3 tests in `tests/content/test_vectors.py` fail because `tests/agent/conftest.py`
+turns meaning-based search off for the whole run. `pytest tests/content`, `pytest tests/agent` and
+`pytest tests/test_memory.py` each pass on their own.
+
+**If something breaks**
+
+| Symptom | Fix |
+|---|---|
+| `the model call failed: Missing credentials` | `OPENAI_API_KEY` not set in `.env` (or you ran from another folder) |
+| Page shows fake answers | `API_BASE` in `web/api.js` is still `null` |
+| Page says the server failed / CORS error | server not running, or the page isn't on `http://localhost:8765` (`TUTOR_WEB_ORIGINS` in `.env`) |
+| Double-clicking `index.html` shows nothing | serve it with `python -m http.server` as above |
+| `Activate.ps1 cannot be loaded` | run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once |
 
 ---
 
@@ -27,6 +105,8 @@ commit videos (too big, `*.mp4` is git-ignored); links and transcripts live in `
 ---
 
 ## How it fits together
+
+The original plan (Matheus's A/B/C split). The tutor loop ended up on OpenAI tool calling instead of Claude.
 
 ```
   MENTEE A: content pipeline        MENTEE B: agent backend               MENTEE C: Canvas page
@@ -50,7 +130,7 @@ commit videos (too big, `*.mp4` is git-ignored); links and transcripts live in `
 Each part owns its folder. Change the shared [contracts](#contracts) only by agreement (separate PR, everyone
 approves).
 
-### Mentee A: content pipeline (data in)  ·  owner: _____  ·  `tutor/content/`
+### Mentee A: content pipeline (data in)  ·  owner: Alfred Navarro  ·  `tutor/content/`
 
 - Builds the **per-course stores**: PDFs (notes/slides), video transcripts **with timestamps**, slide frames, then
   chunking + embeddings.
@@ -60,9 +140,9 @@ approves).
 - **Done when:** both test courses are searchable and **every result carries a `lesson_id` plus a timestamp or
   page**.
 
-### Mentee B: agent backend (the brain)  ·  owner: _____  ·  `tutor/agent/`
+### Mentee B: agent backend (the brain)  ·  built by: Luana Kunzler Maldaner  ·  `tutor/agent/`
 
-- Writes the **system prompt**, the **Claude tool-use loop** (pattern: `agent/loop.py` in the reference repo below)
+- Writes the **system prompt**, the **tool-use loop** (OpenAI) (pattern: `agent/loop.py` in the reference repo below)
   and **Mem0** search + add on each turn ([mem0](https://github.com/mem0ai/mem0): `user_id` = student,
   `run_id` = course).
 - Implements the student-facing tools: `list_my_courses`, `get_grades`, `get_upcoming_deadlines`, `create_quiz`,
@@ -78,7 +158,7 @@ approves).
 - **Done when:** a CLI **or** one HTTP endpoint answers questions **with citations** and **remembers preferences
   across sessions**.
 
-### Mentee C: Canvas page (the face)  ·  owner: _____  ·  `web/`
+### Mentee C: Canvas page (the face)  ·  owner: Luana Kunzler Maldaner  ·  `web/`
 
 - Builds the HTML/JS/CSS chat that will live inside Canvas. **Start standalone**, move to an **LTI launch** later.
 - Renders citations as **"jump to 4:32"** links (open the video at that time) or "notes p.3" links, quizzes and
@@ -89,8 +169,8 @@ approves).
 
 ## Contracts
 
-Two shapes, agreed on day one. Until the real thing exists, **B uses a fake search** and **C uses a fake endpoint**
-(`tutor/fakes.py` and `web/fake-endpoint.json`), so all three start at once.
+Two shapes, agreed on day one. The page still has its fake endpoint (`web/fake-endpoint.json`, used when
+`API_BASE = null`). The real versions are documented in each part's README.
 
 ### 1. Chunk / search result (A gives it to B)
 
@@ -154,24 +234,25 @@ the answer key.
 
 ```
 tutor/
-  content/        Mentee A: ingest, chunk, embed, search_course_content, get_material
-  agent/          Mentee B: prompts.py, loop.py, tools.py, run_log.py, cli + http server
-  memory/         Alex: student memory (Mem0 profile + progress table), memory tools for B's loop
-  fakes.py        fake search + fake data so B can start on day one
-web/              Mentee C: chat page (HTML/JS/CSS), fake-endpoint.json
+  content/        Alfred: build the course stores, search_course_content, get_material, content tools
+  agent/          Luana: prompts.py, loop.py (tutor), tools.py (quiz, flashcards, mock grades), server.py, CLI
+  memory/         Alex: student memory (Mem0 profile + progress table), memory tools
+web/              Luana: chat page (index.html, app.js, api.js, styles.css), fake-endpoint.json
 data/
   courses/
-    mit-6006-s20/lec01/source.md
-    mit-913-s19/lec02/source.md
-tests/
+    mit-6006-s20/lec01/   captions, chunks.jsonl, notes.pdf, transcript.pdf, source.md
+    mit-913-s19/lec02/    captions, chunks.jsonl, slides.pdf, transcript.pdf, source.md
+  memory/         local Mem0 store (git-ignored)
+logs/             chat logs (git-ignored)
+tests/            agent/, content/, test_memory.py
 docs/
   browser-agent-guide.html
 ```
 
-## Stack (proposed, change by agreement)
+## Stack
 
-Python 3.11+, `uv`, Anthropic API (tool use), Mem0 for student memory, Postgres + pgvector (or SQLite to start) for
-the course store, a small HTTP server (FastAPI) for the chat endpoint, plain HTML/JS/CSS for the page, `pytest` +
+Python 3.11+, `uv` or pip, OpenAI API (tool calling), Mem0 for student memory, SQLite full-text search + local
+fastembed embeddings for the course store, a small HTTP server (FastAPI) for the chat endpoint, plain HTML/JS/CSS for the page, `pytest` +
 `ruff`. Keys go in `.env` (copy `.env.example`); never commit `.env`.
 
 ## How we work
@@ -191,8 +272,8 @@ browser).
 
 ## Open questions
 
-1. Who is Mentee A, B, C? (fill in the owners above)
-2. Real students using it? If yes, IRB / FERPA check with Prof. Aggarwal first.
-3. API keys and budget: whose account?
-4. Evaluation: proposal is ~20 fixed questions per course, scored for correctness and correct citation.
-5. First demo date?
+1. Real students using it? If yes, IRB / FERPA check with Prof. Aggarwal first.
+2. API keys and budget: whose account?
+3. Evaluation: proposal is ~20 fixed questions per course, scored for correctness and correct citation.
+4. First demo date?
+5. Fix the test clash above (agent tests turning off vector search for the content tests).

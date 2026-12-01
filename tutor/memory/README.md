@@ -48,7 +48,7 @@ Mastery rule (MVP): at least 3 attempts and the last 3 correct.
 ## Backends
 
 - `memory` (default): in-memory, no keys, no downloads. For tests and for building the agent before mem0 is set up.
-- `mem0`: the real one. Claude extracts memories; embeddings run locally (fastembed); vectors in a local Qdrant
+- `mem0`: the real one. An LLM (OpenAI by default, same key as the tutor; or Claude) extracts memories; embeddings run locally (fastembed); vectors in a local Qdrant
   folder under `data/memory/` (git-ignored). mem0's usage telemetry is turned off.
 
 What mem0 is told to keep and skip is in `TUTOR_INSTRUCTIONS` in `backends.py` (keeps preferences, background,
@@ -58,7 +58,7 @@ misconceptions, goals; skips lecture content, quiz answers, "learning style" lab
 
 ```
 pip install -e ".[memory]"        # or: uv sync --extra memory
-cp .env.example .env              # set ANTHROPIC_API_KEY, MEMORY_BACKEND=mem0, MEMORY_LLM_MODEL
+cp .env.example .env              # set OPENAI_API_KEY and MEMORY_BACKEND=mem0
 python -m tutor.memory demo                    # in-memory
 python -m tutor.memory demo --backend mem0     # real mem0 (first run downloads a ~130 MB embedding model)
 pytest tests/test_memory.py
