@@ -13,6 +13,12 @@ memory = [
     "anthropic>=0.69.0",
     "fastembed>=0.3.1",
 ]
+# content pipeline: pypdf for the build (tutor/content/build.py); fastembed (same local model as memory)
+# adds meaning-based search. Without fastembed, search falls back to keywords only (standard library).
+content = [
+    "pypdf>=5",
+    "fastembed>=0.3.1",
+]
 
 [dependency-groups]
 dev = [

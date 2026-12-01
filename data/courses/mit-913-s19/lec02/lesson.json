@@ -1,0 +1,27 @@
+{
+  "course_id": "mit-913-s19",
+  "lesson_id": "lec02",
+  "course_title": "MIT 9.13 The Human Brain (Spring 2019)",
+  "title": "Lecture 2: Neuroanatomy",
+  "short_title": "Lecture 2",
+  "instructor": "Prof. Nancy Kanwisher",
+  "lecture_page": "https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/resources/lecture-2-neuroanatomy/",
+  "license": "CC BY-NC-SA 4.0",
+  "video": {
+    "title": "Lecture 2: Neuroanatomy",
+    "url": "https://archive.org/download/MIT9.13S19/MIT9_13S19_lec02_300k.mp4",
+    "youtube_id": "bAkuNXtgrLA",
+    "caption_track": "en-j3PyPqV-e1s",
+    "duration_sec": 3018,
+    "transcript_file": "transcript.pdf",
+    "captions_file": "captions.en.vtt"
+  },
+  "documents": [
+    {
+      "type": "slide",
+      "title": "Lecture 2 slides",
+      "file": "slides.pdf",
+      "url": "https://ocw.mit.edu/courses/9-13-the-human-brain-spring-2019/resources/lecture-2-neuroanatomy/"
+    }
+  ]
+}

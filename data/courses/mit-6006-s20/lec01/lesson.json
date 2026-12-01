@@ -1,0 +1,27 @@
+{
+  "course_id": "mit-6006-s20",
+  "lesson_id": "lec01",
+  "course_title": "MIT 6.006 Introduction to Algorithms (Spring 2020)",
+  "title": "Lecture 1: Algorithms and Computation",
+  "short_title": "Lecture 1",
+  "instructor": "Jason Ku",
+  "lecture_page": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-1-algorithms-and-computation/",
+  "license": "CC BY-NC-SA 4.0",
+  "video": {
+    "title": "Lecture 1: Algorithms and Computation",
+    "url": "https://archive.org/download/MIT6.006S20/MIT6_006S20_02_04_Lecture_1_300k.mp4",
+    "youtube_id": "ZA-tUyM_y7s",
+    "caption_track": "en-j3PyPqV-e1s",
+    "duration_sec": 2738,
+    "transcript_file": "transcript.pdf",
+    "captions_file": "captions.en.vtt"
+  },
+  "documents": [
+    {
+      "type": "pdf",
+      "title": "Lecture 1 notes",
+      "file": "notes.pdf",
+      "url": "https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/resources/lecture-1-algorithms-and-computation/"
+    }
+  ]
+}
