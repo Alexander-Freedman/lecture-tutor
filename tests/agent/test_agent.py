@@ -103,6 +103,13 @@ def test_flashcards_and_contract_shape(make_tutor):
     assert out["flashcards"][0]["front"] == "What is O(n)?" and out["quiz"] is None
 
 
+def test_show_video_opens_it_on_the_page(make_tutor):
+    t = make_tutor(tool("show_video", {"start_sec": 562}), text("Here it is."))
+    out = t.chat("s1", "mit-6006-s20", "pull up the video")
+    assert out["open"]["start_sec"] == 562 and "youtube.com" in out["open"]["url"]
+    assert out["citations"][0]["label"] == "Lecture 1, 9:22"
+
+
 def test_http_routes(make_tutor):
     from fastapi.testclient import TestClient
 

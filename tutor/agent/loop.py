@@ -55,7 +55,7 @@ class Tutor:
         history.append({"role": "user", "content": message})
         system = {"role": "system",
                   "content": f"{SYSTEM_PROMPT}\nWhat we know about this student:\n{mem.context_block(message)}"}
-        turn = {"pool": {}, "quiz": None, "cards": [], "tools": []}  # what this message produced
+        turn = {"pool": {}, "quiz": None, "cards": [], "open": None, "tools": []}  # what this message produced
 
         for _ in range(self.max_turns):
             msg = self.client.chat.completions.create(
@@ -117,6 +117,12 @@ class Tutor:
             elif name == "create_flashcards":
                 turn["cards"] = args["cards"]
                 text = f"showing the student {len(args['cards'])} flashcards"
+            elif name == "show_video":
+                cite = student.video_citation(course_id, args.get("lesson_id"), args.get("start_sec"))
+                if cite:
+                    turn["open"] = cite
+                    turn["pool"][cite["label"]] = cite
+                text = f"opened {cite['label']} on the student's screen" if cite else "no video for that lesson"
             else:
                 text = student.dispatch(name, args, course_id)
         except Exception as e:  # noqa: BLE001
@@ -127,6 +133,8 @@ class Tutor:
         """build the response the page expects (readme contract 2)"""
         pool = turn["pool"]
         labels = [label for label in pool if label in reply]
+        if turn["open"] and turn["open"]["label"] not in labels:
+            labels.insert(0, turn["open"]["label"])
         for item in (turn["quiz"] or []) + turn["cards"]:
             label = item.get("citation_label")
             if label in pool and label not in labels:
@@ -149,6 +157,7 @@ class Tutor:
         cards = [{"front": c["front"], "back": c["back"], "citation_index": index.get(c.get("citation_label"))}
                  for c in turn["cards"]]
         return {"reply": reply, "citations": citations, "quiz": quiz, "flashcards": cards,
+                "open": turn["open"],  # a citation the page opens right away (show_video)
                 "suggestions": SUGGESTIONS, "message_id": f"m_{uuid.uuid4().hex[:10]}"}
 
 

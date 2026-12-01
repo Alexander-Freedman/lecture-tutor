@@ -5,7 +5,7 @@ quiz answers stay on the server. the page only gets the questions and asks /chec
 
 import uuid
 
-from tutor.content import list_courses
+from tutor.content import get_material, list_courses
 
 STUDENT_TOOLS = [
     {
@@ -68,6 +68,20 @@ STUDENT_TOOLS = [
             "required": ["cards"],
         },
     },
+    {
+        "name": "show_video",
+        "description": (
+            "Open a lecture video on the student's screen, at a moment if given. Use it whenever the student asks "
+            "to see, watch, play or pull up the video or a moment in it."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "lesson_id": {"type": "string", "description": "e.g. 'lec01'; default: the course's first lesson"},
+                "start_sec": {"type": "integer", "description": "second to start at, e.g. from a search result"},
+            },
+        },
+    },
     {"name": "list_my_courses", "description": "The student's courses that have a tutor.",
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "get_grades", "description": "The student's grades in this course (from canvas).",
@@ -92,6 +106,21 @@ MOCK_DEADLINES = {
 def courses() -> list[dict]:
     """every course with built material (enrollment is mocked: everyone takes everything)"""
     return [{"course_id": c["course_id"], "title": c["title"]} for c in list_courses()]
+
+
+def video_citation(course_id: str, lesson_id: str | None, start_sec: int | None) -> dict | None:
+    """a citation the page can open: youtube when known (timestamps match its captions), else the mp4"""
+    course = next((c for c in list_courses() if c["course_id"] == course_id), None)
+    lesson_id = lesson_id or (course["lessons"][0]["lesson_id"] if course and course["lessons"] else None)
+    material = get_material(course_id, lesson_id) if lesson_id else None
+    video = next((s for s in material["sources"] if s["type"] == "video"), None) if material else None
+    if not video:
+        return None
+    sec = max(0, int(start_sec or 0))
+    url = f"https://www.youtube.com/watch?v={video['youtube_id']}" if video.get("youtube_id") else video["url"]
+    name = material["title"].split(":")[0]  # "Lecture 1"
+    label = f"{name}, {sec // 60}:{sec % 60:02d}" if sec else f"{name} video"
+    return {"label": label, "url": url, "lesson_id": lesson_id, "start_sec": sec, "page": None}
 
 
 class Quizzes:

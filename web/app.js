@@ -442,6 +442,7 @@ async function send(text) {
     const reply = await api.sendChat(course.course_id, message);
     thinking.remove();
     addTutorMessage(reply);
+    if (reply.open) openSource(reply.open); // the tutor asked to show the video
     showSuggestions(reply.suggestions?.length ? reply.suggestions : DEFAULT_SUGGESTIONS);
   } catch (err) {
     thinking.remove();
