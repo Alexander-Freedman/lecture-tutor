@@ -26,6 +26,23 @@ def memory_home() -> Path:
     return Path(os.environ.get("MEMORY_HOME", DEFAULT_HOME))
 
 
+def mem0_platform_key() -> str:
+    """MEMORY_BACKEND=mem0-platform: hosted mem0, key from app.mem0.ai"""
+    os.environ.setdefault("MEM0_TELEMETRY", "False")
+    key = os.environ.get("MEM0_API_KEY", "").strip()
+    if not key:
+        raise RuntimeError("set MEM0_API_KEY in .env (MEMORY_BACKEND=mem0-platform)")
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise RuntimeError("set OPENAI_API_KEY in .env (mem0-platform uses it to drop replaced memories)")
+    return key
+
+
+def memory_llm_model() -> str:
+    """openai model for our own memory llm calls (reconcile on mem0-platform)"""
+    return ((os.environ.get("MEMORY_LLM_MODEL") or "").strip() or (os.environ.get("TUTOR_MODEL") or "").strip()
+            or "gpt-5-mini")
+
+
 def mem0_config() -> dict:
     os.environ.setdefault("MEM0_TELEMETRY", "False")
 

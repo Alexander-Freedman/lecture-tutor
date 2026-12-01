@@ -38,7 +38,7 @@ def main() -> None:
     p = argparse.ArgumentParser(prog="python -m tutor.memory")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="show profile vs per-course progress")
-    d.add_argument("--backend", choices=["memory", "mem0"], default="memory")
+    d.add_argument("--backend", choices=["memory", "mem0", "mem0-platform"], default="memory")
     args = p.parse_args()
     try:
         from dotenv import load_dotenv

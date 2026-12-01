@@ -8,13 +8,19 @@ general memories (about the student, e.g. "likes worked examples") are stored wi
 follow the student into every course. course memories are tagged with that course.
 """
 
+from __future__ import annotations
+
 import itertools
+import json
+import logging
 import re
+import time
 from typing import Protocol
 
 from .types import MemoryItem
 
 GENERAL = "general"
+log = logging.getLogger(__name__)
 
 # what mem0 should and should not keep. appended to mem0's own extraction prompt.
 TUTOR_INSTRUCTIONS = """\
@@ -93,13 +99,38 @@ def _words(text: str) -> set[str]:
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# mem0 2.x only ever ADDs (mem0ai/mem0#4805 dropped its UPDATE/DELETE step), so "prefers analogies first" and a
+# later "now prefers the formal definition first" would both stay. after each add we ask the LLM which older
+# memories the new ones replace, and delete those through mem0's public delete() (kept in mem0's history).
+RECONCILE_PROMPT = """\
+You keep a tutor's memory of one student up to date. New memories were just saved. Decide which OLD memories are
+now wrong or redundant because of the new ones.
+Remove an old memory if a new memory:
+- contradicts it or changes it (e.g. old "Prefers long answers", new "Wants short answers")
+- says the same thing, or says it more completely (e.g. old "Has an exam", new "Has the algorithms midterm on Friday")
+- shows it no longer holds (e.g. old "Confuses big O and big Theta", new "Now understands big O vs big Theta")
+Keep an old memory if it is about something else, even a related topic.
+
+Old memories:
+{old}
+
+New memories:
+{new}
+
+Answer with JSON only: {{"remove": ["<id of an old memory>", ...]}}. Use [] if nothing should be removed.
+"""
+RECONCILE_CANDIDATES = 5  # similar old memories looked at per new memory
+
+
 class Mem0Backend:
     """mem0 open-source Memory. config comes from tutor.memory.config.mem0_config()."""
 
-    def __init__(self, config: dict):
-        from mem0 import Memory  # imported here so tests without mem0 installed still run
+    def __init__(self, config: dict | None = None, memory=None):
+        if memory is None:
+            from mem0 import Memory  # imported here so tests without mem0 installed still run
 
-        self._m = Memory.from_config(config)
+            memory = Memory.from_config(config)
+        self._m = memory
 
     def add_conversation(self, student_id, course_id, messages):
         # what mem0 extracts is about the student (TUTOR_INSTRUCTIONS), so it follows them to every course.
@@ -110,7 +141,9 @@ class Mem0Backend:
             metadata={"course_id": GENERAL, "source_course": course_id, "kind": "fact"},
             prompt=TUTOR_INSTRUCTIONS,
         )
-        return [self._item(r) for r in res.get("results", [])]
+        items = [self._item(r) for r in res.get("results", [])]
+        self._reconcile(student_id, items)
+        return items
 
     def add_note(self, student_id, text, kind, course_id):
         res = self._m.add(
@@ -120,7 +153,55 @@ class Mem0Backend:
             infer=False,  # store exactly what the agent decided, no LLM rewrite
         )
         results = res.get("results", [])
-        return self._item(results[0]) if results else MemoryItem(id="", text=text, kind=kind, course_id=course_id)
+        item = self._item(results[0]) if results else MemoryItem(id="", text=text, kind=kind, course_id=course_id)
+        self._reconcile(student_id, [item])
+        return item
+
+    def _reconcile(self, student_id: str, new: list[MemoryItem]) -> list[str]:
+        """delete older memories that the new ones replace. returns the deleted ids.
+        a failure here never loses the new memory: it is already saved, so we log and move on."""
+        new = [i for i in new if i.id and i.text]
+        if not new:
+            return []
+        new_ids = {i.id for i in new}
+        old: dict[str, str] = {}
+        for item in new:
+            res = self._m.search(item.text, top_k=RECONCILE_CANDIDATES, filters=self._filters(student_id, None))
+            for r in res.get("results", []):
+                if r.get("id") and r["id"] not in new_ids:
+                    old.setdefault(r["id"], r.get("memory", ""))
+        if not old:
+            return []  # nothing similar to compare against: no extra llm call
+
+        # short numbered ids so the llm can't invent or garble a uuid
+        numbered = dict(enumerate(old))
+        prompt = RECONCILE_PROMPT.format(
+            old="\n".join(f"{n}: {old[mid]}" for n, mid in numbered.items()),
+            new="\n".join(f"- {i.text}" for i in new),
+        )
+        try:
+            picks = _parse_remove(self._judge(prompt))
+        except Exception as e:  # noqa: BLE001
+            log.warning("memory reconcile skipped: %s", e)
+            return []
+
+        deleted = []
+        for n in picks:
+            mid = numbered.get(n)
+            if mid is None:
+                continue
+            try:
+                self._m.delete(mid)
+                deleted.append(mid)
+            except Exception as e:  # noqa: BLE001
+                log.warning("could not delete replaced memory %s: %s", mid, e)
+        return deleted
+
+    def _judge(self, prompt: str) -> str:
+        """the reconcile llm call: local mem0 already has its llm configured, so use it"""
+        return self._m.llm.generate_response(
+            messages=[{"role": "user", "content": prompt}], response_format={"type": "json_object"}
+        )
 
     def search(self, student_id, query, k, course_id):
         res = self._m.search(query, top_k=k, filters=self._filters(student_id, course_id))
@@ -151,3 +232,111 @@ class Mem0Backend:
             course_id=None if course in (None, GENERAL) else course,
             score=r.get("score"),
         )
+
+
+# ---------------------------------------------------------------------------------------------------------------
+PROGRESS = "progress"  # metadata kind of quiz progress records (tutor/memory/progress.py), never shown as memories
+EVENT_TIMEOUT = 20.0   # seconds to wait for the platform to finish extracting
+
+
+class Mem0PlatformBackend(Mem0Backend):
+    """hosted mem0 (app.mem0.ai, MEM0_API_KEY): memories show on the mem0 dashboard and nothing is stored locally.
+
+    differences from local mem0 that this class absorbs:
+    - extraction runs on mem0's servers and add() only returns an event id, so we poll the event for the results
+    - metadata filters have no "in", so course scoping is an OR; quiz progress lives in the same store and is
+      filtered out with "ne"
+    - there is no llm on the client, so the reconcile call goes to openai directly
+    """
+
+    def __init__(self, client=None, judge=None, poll_every: float = 0.4):
+        if client is None:
+            from mem0 import MemoryClient
+
+            from .config import mem0_platform_key
+
+            client = MemoryClient(api_key=mem0_platform_key())
+        self._m = client
+        self._judge_fn = judge
+        self._poll_every = poll_every
+
+    def add_conversation(self, student_id, course_id, messages):
+        res = self._m.add(
+            messages,
+            user_id=student_id,
+            metadata={"course_id": GENERAL, "source_course": course_id, "kind": "fact"},
+            custom_instructions=TUTOR_INSTRUCTIONS,
+        )
+        items = [MemoryItem(id=r["id"], text=(r.get("data") or {}).get("memory", ""), kind="fact")
+                 for r in self._wait(res) if r.get("event") == "ADD" and r.get("id")]
+        self._reconcile(student_id, items)
+        return items
+
+    def add_note(self, student_id, text, kind, course_id):
+        res = self._m.add(
+            text, user_id=student_id, metadata={"course_id": course_id or GENERAL, "kind": kind}, infer=False,
+        )
+        results = res.get("results") or []
+        mid = results[0].get("id", "") if results else ""
+        item = MemoryItem(id=mid, text=text, kind=kind, course_id=course_id)
+        self._reconcile(student_id, [item])
+        return item
+
+    def list(self, student_id, course_id):
+        res = self._m.get_all(filters=self._filters(student_id, course_id), page_size=200)
+        return [self._item(r) for r in res.get("results", [])]
+
+    def _wait(self, res: dict) -> list[dict]:
+        """the extracted memories of an async add, or [] if mem0 is still busy after EVENT_TIMEOUT"""
+        if res.get("results") is not None:
+            return res["results"]
+        event_id = res.get("event_id")
+        deadline = time.monotonic() + EVENT_TIMEOUT
+        while event_id and time.monotonic() < deadline:
+            event = self._m.client.get(f"/v1/event/{event_id}/").json()
+            status = event.get("status")
+            if status == "SUCCEEDED":
+                return event.get("results") or []
+            if status not in ("PENDING", "RUNNING"):
+                log.warning("mem0 add %s ended %s: %s", event_id, status, event.get("error"))
+                return []
+            time.sleep(self._poll_every)
+        log.warning("mem0 add %s still running after %ss; it will show up later", event_id, EVENT_TIMEOUT)
+        return []
+
+    def _judge(self, prompt: str) -> str:
+        if self._judge_fn is None:
+            import openai
+
+            from .config import memory_llm_model
+
+            client, model = openai.OpenAI(), memory_llm_model()
+            # a yes/no-style pick: gpt-5-mini answers the same with minimal reasoning in ~0.9s instead of ~2.4s
+            extra = {"reasoning_effort": "minimal"} if model.startswith("gpt-5") and "." not in model else {}
+            self._judge_fn = lambda p: client.chat.completions.create(
+                model=model, messages=[{"role": "user", "content": p}], response_format={"type": "json_object"},
+                **extra,
+            ).choices[0].message.content
+        return self._judge_fn(prompt)
+
+    @staticmethod
+    def _filters(student_id: str, course_id: str | None) -> dict:
+        parts: list[dict] = [{"user_id": student_id}, {"metadata": {"kind": {"ne": PROGRESS}}}]
+        if course_id is not None:
+            parts.append({"OR": [{"metadata": {"course_id": course_id}}, {"metadata": {"course_id": GENERAL}}]})
+        return {"AND": parts}
+
+
+def _parse_remove(raw) -> list[int]:
+    """the numbered ids from {"remove": [...]}; tolerant of code fences and of ids sent as strings"""
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
+    data = json.loads(text) if text else {}
+    out = []
+    for v in data.get("remove", []) if isinstance(data, dict) else []:
+        try:
+            out.append(int(v))
+        except (TypeError, ValueError):
+            continue
+    return out
