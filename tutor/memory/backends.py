@@ -56,7 +56,8 @@ class InMemoryBackend:
         return item
 
     def add_conversation(self, student_id, course_id, messages):
-        return [self._new(student_id, m["content"], "fact", course_id)
+        # like Mem0Backend: things learned in conversation follow the student to every course
+        return [self._new(student_id, m["content"], "fact", None)
                 for m in messages if m.get("role") == "user" and m.get("content", "").strip()]
 
     def add_note(self, student_id, text, kind, course_id):
@@ -98,11 +99,12 @@ class Mem0Backend:
         self._m = Memory.from_config(config)
 
     def add_conversation(self, student_id, course_id, messages):
+        # what mem0 extracts is about the student (TUTOR_INSTRUCTIONS), so it follows them to every course.
+        # the course it came from is kept as source_course. course-only notes go through add_note.
         res = self._m.add(
             messages,
             user_id=student_id,
-            run_id=course_id,
-            metadata={"course_id": course_id, "kind": "fact"},
+            metadata={"course_id": GENERAL, "source_course": course_id, "kind": "fact"},
             prompt=TUTOR_INSTRUCTIONS,
         )
         return [self._item(r) for r in res.get("results", [])]

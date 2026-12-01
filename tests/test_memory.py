@@ -16,6 +16,23 @@ def test_preference_follows_student_to_other_courses(service):
     assert "Wants a worked example first" in brain.context_block("anything")
 
 
+def test_what_they_say_in_chat_follows_them(service):
+    service.session("s1", "mit-6006-s20").remember_turn("I learn best step by step", "Got it")
+    assert service.session("s1", "mit-913-s19").recall("step by step")
+
+
+def test_mem0_config_handles_openai_reasoning_models(monkeypatch):
+    from tutor.memory.config import mem0_config
+
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    monkeypatch.delenv("MEMORY_LLM_MODEL", raising=False)
+    monkeypatch.delenv("TUTOR_MODEL", raising=False)
+    llm = mem0_config()["llm"]["config"]
+    assert llm.get("is_reasoning_model") is True and "temperature" not in llm
+    monkeypatch.setenv("MEMORY_LLM_MODEL", "gpt-4o-mini")
+    assert mem0_config()["llm"]["config"]["temperature"] == 0.1
+
+
 def test_course_only_note_stays_in_its_course(service):
     service.session("s1", "mit-6006-s20").save_note("Confuses O and Theta", kind="misconception",
                                                      this_course_only=True)

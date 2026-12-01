@@ -16,6 +16,12 @@ DEFAULT_EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 DEFAULT_EMBED_DIMS = 384
 
 
+def _openai_reasoning_model(model: str) -> bool:
+    """blank = mem0's openai default, which is a gpt-5 model"""
+    name = (model or "").lower().rsplit("/", 1)[-1]
+    return not name or name.startswith(("gpt-5", "o1", "o3", "o4"))
+
+
 def memory_home() -> Path:
     return Path(os.environ.get("MEMORY_HOME", DEFAULT_HOME))
 
@@ -39,6 +45,11 @@ def mem0_config() -> dict:
     llm_config: dict = {"temperature": 0.1, "max_tokens": 1500}
     if model:
         llm_config["model"] = model  # empty = mem0's default model for that provider
+    if provider == "openai" and _openai_reasoning_model(model):
+        # gpt-5* / o-series reject temperature != 1 and max_tokens. mem0 2.2.1 only strips them for a short list of
+        # model names that misses its own default (gpt-5-mini), so say so explicitly.
+        llm_config = {k: v for k, v in llm_config.items() if k == "model"}
+        llm_config["is_reasoning_model"] = True
 
     home = memory_home()
     dims = int(os.environ.get("MEMORY_EMBED_DIMS", DEFAULT_EMBED_DIMS))
