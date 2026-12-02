@@ -1,6 +1,6 @@
 """Course-content tools for the agent backend's tool-use loop (same pattern as tutor/memory/tools.py).
 
-Mentee B adds CONTENT_TOOLS to the tools list sent to Claude and routes these names to dispatch().
+The agent loop (tutor/agent/loop.py) adds CONTENT_TOOLS to the model's tools and routes these names to dispatch().
 None of them take a course_id: the session's course is passed to dispatch(), so the model can only
 read the course the chat is locked to.
 """
@@ -61,7 +61,7 @@ CONTENT_TOOL_NAMES = {t["name"] for t in CONTENT_TOOLS}
 
 
 def citation(chunk: dict) -> dict:
-    """The README's chat-response citation object for one chunk (what Mentee C renders).
+    """The README's chat-response citation object for one chunk (what the chat page renders).
 
     `url` already points at the spot: the video at `#t=<start_sec>`, or the PDF at `#page=<page>`.
     """
