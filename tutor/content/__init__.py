@@ -1,4 +1,4 @@
-"""Course content pipeline (Mentee A): the functions the agent calls.
+"""Course content pipeline: the functions the agent calls.
 
 Contract 1 (see README): every search result is
 

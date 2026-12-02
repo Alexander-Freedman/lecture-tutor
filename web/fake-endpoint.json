@@ -1,5 +1,5 @@
 {
-  "_note": "FAKE data for building the page before Mentee B's server exists. Shapes follow README contract 2. Timestamps and answers are made up for testing, not checked against the lectures. 'suggestions' (follow-up questions) is a proposed addition to contract 2.",
+  "_note": "FAKE data for working on the page without the tutor server. Shapes follow README contract 2. Timestamps and answers are made up for testing, not checked against the lectures. 'suggestions' (follow-up questions) is a proposed addition to contract 2.",
   "courses": [
     {
       "course_id": "mit-6006-s20",

@@ -1,6 +1,6 @@
 """memory tools for the agent backend's tool-use loop
 
-Mentee B adds MEMORY_TOOLS to the tools list sent to Claude and routes these names to dispatch().
+the agent loop (tutor/agent/loop.py) adds MEMORY_TOOLS to the model's tools and routes these names to dispatch().
 none of them take a student_id: the StudentMemory passed in is already locked to one student and course.
 """
 
